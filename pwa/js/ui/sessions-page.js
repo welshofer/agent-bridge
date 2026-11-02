@@ -129,7 +129,7 @@ export class SessionsPage {
     this.#inspectorHidden = this.#read(INSPECTOR) === 'hidden';
     this.view = new SessionListView($('session-list'), hosts.sessions, {
       views: $('session-views'),
-      layout: () => ({ inspector: this.wide.matches && !this.#inspectorHidden }),
+      layout: () => ({ inspector: this.wide.matches && !this.#inspectorHidden, wide: this.wide.matches }),
       // Only while Sessions shows: news that comes while another page does waits for it.
       viewing: () => (!shell || shell.route === 'sessions') && (!this.phone.matches || this.#open),
       fetchDetail: (hostId, id) => {
