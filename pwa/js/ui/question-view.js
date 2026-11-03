@@ -152,7 +152,7 @@ const OUTCOME_TEXT = {
 
 const UNCONFIRMED_STAGE_TEXT = {
   inserted: (at) => `Typed into the prompt, but not confirmed as submitted. Check at the machine${at}.`,
-  committed: (at) => `The session recorded a different answer. Check at the machine${at}.`,
+  committed: (at) => `The session recorded something for this question, but not confirmed as this answer. Check at the machine${at}.`,
 };
 
 // What an answer's progress or outcome says, for the form and for the card once the

@@ -120,10 +120,12 @@ export class AnswerService {
   }
 
   // The settled entry is shown as it is meanwhile, and changes only if the host says more.
+  // Only the latest ask may change it: one still out on an older channel, answered after a
+  // newer one, would otherwise put back what the newer one replaced.
   async #recheck(entry) {
     const cur = this.current(entry.hostId);
     if (!cur?.client || cur.client.closed || cur.hostId !== entry.hostId) { return; }
-    const token = entry.token;
+    const token = ++entry.token;
     let result;
     try { result = await this.send(cur.client, this.payload(entry), this.#snapshot(entry), () => {}); } catch { return; }
     if (token !== entry.token || entry.state !== 'done' || entry.outcome !== 'unconfirmed') { return; }

@@ -63,7 +63,11 @@ submit). Arrows are the VT sequences `ESC [ A` / `ESC [ B` typed as characters.
     the field they go to: once the screen has changed from how it stood before those keys,
     and reads the same twice running. The Enter that commits the field before goes alone,
     once the screen has settled from that field's keys, so the change is the form moving on
-    and not an option list's highlight repainting. Counted before them, a label of the new
+    and not an option list's highlight repainting. The screen is the only evidence the host
+    has of where the CLI is, and a CLI slow enough can still fool it; but keys reach the CLI in
+    the order they were written, so a count taken too early can only send the words' Enter
+    early, behind the words: at worst what #467 was, now reported `inserted`, never keys
+    for another prompt (each write is checked first, below). Counted before them, a label of the new
     field reading like the words could pass for them, and the same words given to the field
     before could hide them. It fails closed: an answer with words is not typed at all into a
     screen the host cannot read, nor words made only of spaces and line-drawing characters,

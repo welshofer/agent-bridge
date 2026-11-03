@@ -230,7 +230,7 @@ as unconfirmed rather than sent again. Outcomes:
 | `delivered` | Delivered. The session has your answer. | The host's upsert takes the question away; the card keeps the line |
 | `unconfirmed`, or one this app doesn't know | Sent, but not confirmed. Check at the machine. | Final; nothing offers to send it again |
 | `unconfirmed`, stage `inserted` | Typed into the prompt, but not confirmed as submitted. Check at the machine. | The same, but on a reconnect the same request is sent once more, which the host answers from the session's record without typing: delivered if it was submitted since (#467) |
-| `unconfirmed`, stage `committed` | The session recorded a different answer. Check at the machine. | As `inserted` |
+| `unconfirmed`, stage `committed` | The session recorded something for this question, but not confirmed as this answer. Check at the machine. The reason says what it recorded, or the error. | As `inserted` |
 | `stale` | Already answered or gone | Final |
 | `busy` | Another answer is being delivered. Try again in a moment. | Send comes back after 2 s, as a new request |
 | `refused` | The machine refused this answer: *reason* | The form can be changed and sent, as a new request |

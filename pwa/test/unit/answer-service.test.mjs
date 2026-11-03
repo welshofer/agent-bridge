@@ -253,6 +253,28 @@ test('an answer typed but unconfirmed keeps its selections and is asked about ag
   assert.equal(conn.client.calls.length, 0);
 });
 
+test('of two asks about an unconfirmed answer, only the later one can change it, whichever is answered last', async () => {
+  const { conn, service, submit } = setup();
+  submit();
+  conn.client.last().resolve({ outcome: 'unconfirmed', reason: 'not recorded', stage: 'inserted' });
+  await flush();
+
+  // Reconnected twice before the first ask was answered.
+  const older = fakeClient();
+  conn.client = older;
+  service.ready('h1');
+  const newer = fakeClient();
+  conn.client = newer;
+  service.ready('h1');
+  newer.last().resolve({ outcome: 'unconfirmed', reason: 'recorded another answer', stage: 'committed' });
+  await flush();
+  older.last().resolve({ outcome: 'unconfirmed', reason: 'not recorded', stage: 'inserted' });
+  await flush();
+
+  const entry = service.get('h1', 's1', 'q1');
+  assert.deepEqual([entry.outcome, entry.detail.stage, entry.reason], ['unconfirmed', 'committed', 'recorded another answer']);
+});
+
 test('an unconfirmed answer the host never typed, or one too old for the host to remember, is not asked about again', async () => {
   let t = 0;
   const { conn, service, submit } = setup({ now: () => t, giveUpMs: 1000 });

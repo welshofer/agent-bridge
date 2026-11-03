@@ -104,7 +104,7 @@ test('an unconfirmed answer says how far it got: typed into the prompt, or recor
   assert.equal(readAnswerResult({ outcome: 'delivered', stage: 'inserted' }).stage, null);
   const done = (stage) => ({ state: 'done', outcome: 'unconfirmed', reason: 'why', detail: { outcome: 'unconfirmed', stage } });
   assert.match(describeAnswer(done('inserted'), 'DEV-VM1').text, /^Typed into the prompt, but not confirmed as submitted\. Check at the machine on DEV-VM1\. \(why\)$/);
-  assert.match(describeAnswer(done('committed'), 'DEV-VM1').text, /^The session recorded a different answer\./);
+  assert.match(describeAnswer(done('committed'), 'DEV-VM1').text, /^The session recorded something for this question, but not confirmed as this answer\./);
   assert.match(describeAnswer(done(null), 'DEV-VM1').text, /^Sent, but not confirmed\./);
 });
 
