@@ -43,12 +43,14 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || !url.href.startsWith(self.registration.scope) || url.pathname.includes('/v1/')) { return; }
   // By URL rather than the request itself: a navigation request can't be given a cache mode.
-  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
-    .then((r) => {
-      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-      return r;
-    })
-    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+  const response = fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' });
+  // Register synchronously so the worker stays alive through the write. Quota or storage
+  // failures must not turn a successful network response into an offline failure.
+  e.waitUntil(response.then(async (r) => {
+    if (r.ok) { const copy = r.clone(); await (await caches.open(CACHE)).put(e.request, copy); }
+  }).catch(() => {}));
+  e.respondWith(response.catch(() => caches.match(e.request, { ignoreSearch: true })));
+
 });
 
 // ---- notifications (docs/protocol/v1-sessions.md, Notifications) ----
