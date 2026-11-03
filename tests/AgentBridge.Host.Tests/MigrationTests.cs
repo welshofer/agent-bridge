@@ -25,6 +25,30 @@ public sealed class MigrationTests : IAsyncLifetime
     // Where profiles live; the fixture's is "default".
     string Root => Path.GetDirectoryName(_f.Profile)!;
 
+    async Task AssertFixtureMigratesAsync()
+    {
+        var migration = await _f.Migrator().MigrateAsync(dryRun: false);
+        if (migration.Ok) { return; }
+
+        // A rollback may already have removed its spool. Diagnostics must not hide the original failure.
+        var details = new List<string>(migration.Lines);
+        try
+        {
+            var log = SpoolContract.LogPath(_f.Runtime);
+            details.Add("Fixture hook log (last 10 lines):");
+            details.AddRange(File.Exists(log) ? File.ReadLines(log).TakeLast(10) : ["missing"]);
+            var spool = SpoolContract.SpoolDirectory(_f.Runtime);
+            details.Add("Remaining fixture spool files (up to 10):");
+            details.AddRange(Directory.Exists(spool)
+                ? Directory.EnumerateFiles(spool).Take(10).Select(p => Path.GetFileName(p)) : ["missing"]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            details.Add($"Fixture diagnostics unavailable: {ex.GetType().Name}");
+        }
+        Assert.Fail(string.Join(Environment.NewLine, details));
+    }
+
     [Fact]
     public async Task A_dry_run_describes_every_change_and_makes_none()
     {
@@ -361,7 +385,7 @@ public sealed class MigrationTests : IAsyncLifetime
     [InlineData("a record without hook")]
     public async Task A_record_missing_what_it_was_written_with_refuses_the_rollback_and_keeps_its_snapshot(string damage)
     {
-        Assert.True((await _f.Migrator().MigrateAsync(dryRun: false)).Ok);
+        await AssertFixtureMigratesAsync();
         var path = MigrationRecord.PathIn(_f.Profile);
         var record = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         var files = record["files"]!.AsArray();
@@ -1220,7 +1244,7 @@ public sealed class MigrationTests : IAsyncLifetime
         _f.Runtime_.Tasks[daemon] = (true, false);
         _f.Runtime_.DaemonRunning = false;
         var listing = _f.Listing();
-        Assert.True((await _f.Migrator().MigrateAsync(dryRun: false)).Ok);
+        await AssertFixtureMigratesAsync();
         Assert.False(MigrationRecord.Load(_f.Profile).Record!.DaemonRunning);
         // As a migration cut short between its snapshot and turning the task off leaves it.
         var path = MigrationRecord.PathIn(_f.Profile);
