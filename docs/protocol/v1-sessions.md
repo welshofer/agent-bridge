@@ -692,7 +692,8 @@ recheck at enqueue and delivery, and remove unauthorized subscriptions and queue
 notices on revocation, expiry, reset or reload. Legacy subscriptions without that
 binding must not survive an enforcing restart automatically. Notices already handed
 to the push sender cannot be recalled, including in-flight sends. The default-off
-implementation is separately under review in [PR #407](https://github.com/danswett/agent-bridge/pull/407);
+implementation is tracked separately in [#402](https://github.com/danswett/agent-bridge/issues/402)
+and [PR #407](https://github.com/danswett/agent-bridge/pull/407);
 this documentation change does not merge, deploy or enable it. See the
 [enrollment proposal](headless-enrollment-proposal.md#owner-approved-host-only-foundation).
 

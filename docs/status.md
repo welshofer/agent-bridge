@@ -106,8 +106,9 @@ In flight on #317 (publication owner above):
   conformance over a supplied channel, not production connectivity. Reviewed
   generic enrollment/host authorization and encrypted Python interoperability
   remain prerequisites. The owner selected a minimal scoped enrollment design
-  first. Independent Opus review identified the existing unpinned-peer authority
-  gap and credential/key-transfer/dispatch specification gaps. The owner approved
+  first. An independent security-review agent using Anthropic Claude Opus 5.5
+  identified the existing unpinned-peer authority gap and
+  credential/key-transfer/dispatch specification gaps. The owner approved
   only an opt-in, default-off, disposable-host-only trusted-peer foundation with
   explicit roles and durable-store limitations; actual implementation still needs
   independent review. The [proposal](protocol/headless-enrollment-proposal.md)

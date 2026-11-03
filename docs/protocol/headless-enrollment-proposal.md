@@ -2,12 +2,14 @@
 
 **Design for review, not an implemented or approved wire contract.** Requested by
 the owner after the [implemented-contract audit](headless-client.md), under #388.
-This does not authorize enrollment, release, migration or connecting HA. After an
-independent Opus security review, the owner approved only the bounded host-only
-foundation described below: opt-in, off by default, and disposable-host testing.
+This does not authorize enrollment, release, migration or connecting HA. After
+review by an independent security-review agent using Anthropic Claude Opus 5.5,
+the owner approved only the bounded host-only foundation described below:
+opt-in, off by default, and disposable-host testing.
 The review found an existing unpinned-peer authority gap and enrollment/standing-access
 specification gaps; its completion is not implementation approval. The bounded
-runtime foundation is separately under review in [PR #407](https://github.com/danswett/agent-bridge/pull/407),
+runtime foundation is tracked separately in [#402](https://github.com/danswett/agent-bridge/issues/402)
+and [PR #407](https://github.com/danswett/agent-bridge/pull/407),
 not merged or deployed by this documentation change.
 
 ## Scope and trust boundary
