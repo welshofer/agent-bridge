@@ -367,6 +367,9 @@ public sealed class AnswerFlowTests : IAsyncLifetime
 
     static bool HasEnterOnly(KeyPlan plan) => plan.Sends is [{ Text: "", Enter: true }];
 
+    // A CLI that draws the words as soon as they are typed.
+    void DrawsWords() => injector.Screen = () => FormScreen(injector.Plans.Any(p => p.Plan.Sends.Any(s => s.Text == Feedback)));
+
     [Fact]
     public async Task A_forms_words_the_CLI_is_slow_to_draw_get_their_Enter_only_once_they_show_on_its_screen()
     {
@@ -415,9 +418,45 @@ public sealed class AnswerFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Words_that_never_show_on_the_screen_are_left_unsubmitted_with_nothing_after_them_pressed()
+    {
+        // The CLI never draws the words: whatever state it is in, an Enter now could go anywhere.
+        await AskFormAsync();
+        injector.Screen = () => FormScreen(words: false);
+        var ch = await OpenAsync();
+
+        var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
+
+        Assert.Equal(("unconfirmed", "inserted"), (result.GetProperty("outcome").GetString(), Stage(result)));
+        Assert.Contains("not submitted", result.GetProperty("reason").GetString());
+        Assert.Contains("finish it at the machine", result.GetProperty("reason").GetString());
+        // The option list's keys and the words went; no Enter after the words, ever.
+        var (_, plan) = Assert.Single(injector.Plans);
+        Assert.Equal((Feedback, false), (plan.Sends[^1].Text, plan.Sends[^1].Enter));
+    }
+
+    [Fact]
+    public async Task An_answer_with_words_is_not_typed_at_all_into_a_screen_the_host_cannot_read()
+    {
+        await AskFormAsync();
+        var ch = await OpenAsync();
+
+        var (outcome, reason) = await AnswerAsync(ch, FormAnswer, question: "q2");
+
+        Assert.Equal("refused", outcome);
+        Assert.Contains("could not read the session's screen", reason);
+        Assert.Empty(injector.Plans);
+        // Nothing typed, so the prompt may still be answered once the screen can be read.
+        DrawsWords();
+        injector.OnInject = () => { if (HasEnterOnly(injector.Plans[^1].Plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); } };
+        Assert.Equal("delivered", (await AnswerAsync(ch, FormAnswer, question: "q2")).Outcome);
+    }
+
+    [Fact]
     public async Task An_answer_recorded_after_the_timeout_comes_back_delivered_to_a_resend_after_a_reconnect_without_typing_again()
     {
         await AskFormAsync();
+        DrawsWords();
         var late = new TaskCompletionSource();
         injector.OnInject = () =>
         {
@@ -451,6 +490,7 @@ public sealed class AnswerFlowTests : IAsyncLifetime
     public async Task A_late_record_of_another_answer_is_committed_and_a_resend_never_answers_a_newer_question()
     {
         await AskFormAsync();
+        DrawsWords();
         var ch = await OpenAsync();
         var request = Guid.NewGuid().ToString();
 

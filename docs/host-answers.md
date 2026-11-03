@@ -58,9 +58,11 @@ submit). Arrows are the VT sequences `ESC [ A` / `ESC [ B` typed as characters.
     before their Enter, as option lists are, the words and the Enter reached a busy CLI as
     one paste, and Copilot 1.0.105's form took the Enter as a new line in the text field:
     the answer sat typed but never submitted. Showing on screen proves the CLI has taken the
-    words in as input of their own. A screen that cannot be read, or does not show them
-    within 2 s, gets the Enter after the 300 ms anyway; the transcript still decides the
-    outcome. An optional text field left
+    words in as input of their own. It fails closed: an answer with words is not typed at
+    all into a screen the host cannot read (`refused`, nothing typed), and words that do not
+    show within 3 s are left as they are, with neither their Enter nor any later key
+    pressed (`unconfirmed`, stage `inserted`, for the person to finish at the machine). An
+    Enter sent into a screen nobody has read is how #467 happened. An optional text field left
     out is skipped with Enter; an option list cannot be left out, since Enter commits
     whatever its caret is on.
 * **Other** (a lone option list): Up × (N−1), Down × N as one burst with no Enter, 400 ms

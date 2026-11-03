@@ -43,9 +43,9 @@ public sealed class AnswerOptions
 
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(250);
 
-    // How long typed words are given to show on a Copilot session's screen before their Enter
-    // goes anyway (#467).
-    public TimeSpan WordsWait { get; init; } = TimeSpan.FromSeconds(2);
+    // How long typed words are given to show on a Copilot session's screen. Not shown by then,
+    // their Enter is never pressed, and the person finishes the answer at the machine (#467).
+    public TimeSpan WordsWait { get; init; } = TimeSpan.FromSeconds(3);
 
     // How long a request's outcome is returned again for a resend. The contract says at
     // least 10 minutes.
@@ -213,6 +213,7 @@ public sealed class AnswerService : ISessionAnswerer
         CopilotPlan plan;
         long from;
         InjectionResult typed;
+        string? held;
         var attempt = AttemptLedger.Key("copilot", session.Id, question.Id);
         try
         {
@@ -242,15 +243,19 @@ public sealed class AnswerService : ISessionAnswerer
             (plan, from) = (planned, call.ScannedTo);
 
             if (ledger.Claim(attempt) is { } claimed) { return Refused(claimed); }
-            typed = await TypeWordsApartAsync(session.Id, pid, plan.Keys);
+            (typed, held) = await TypeWordsApartAsync(session.Id, pid, plan.Keys);
         }
         finally { gate.DoneTyping(); }
 
-        log($"typed into {Short(session.Id)} (pid {pid}): {plan.Keys.Describe()} -> {typed.Status} {typed.Detail}");
+        log($"typed into {Short(session.Id)} (pid {pid}): {plan.Keys.Describe()} -> {typed.Status} {typed.Detail}{(held is null ? "" : $"; held before its Enter: {held}")}");
         if (Settle(typed, attempt) is { } settled) { return settled; }
         AnswerResult result;
-        try { result = await ConfirmAsync(transcript, question.Id, from, plan); }
-        catch (Exception e) { result = Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        if (held is not null) { result = Unconfirmed($"the answer was typed into the prompt but not submitted: {held}, so its Enter was not pressed; finish it at the machine"); }
+        else
+        {
+            try { result = await ConfirmAsync(transcript, question.Id, from, plan); }
+            catch (Exception e) { result = Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        }
         // Unconfirmed is not the end of it: the person may submit it at the machine, or the
         // session record it late. A resend of this request then reads the record again, for this
         // question's own call only, and types nothing (Recheck).
@@ -265,11 +270,21 @@ public sealed class AnswerService : ISessionAnswerer
     // and the Enter goes only once the session's screen shows them, which proves the CLI has
     // taken them in as input of their own. An Enter that reaches it together with them is part
     // of one paste, and Copilot's form took it as a new line in a text field: the answer was
-    // typed but never submitted, and nothing said so. A screen that cannot be read, or that does
-    // not show the words within WordsWait, gets the Enter after the reply's pause, as before;
-    // the transcript still decides what the answer came to, and no Enter is ever pressed twice.
-    async Task<InjectionResult> TypeWordsApartAsync(string sessionId, int pid, KeyPlan plan)
+    // typed but never submitted, and nothing said so.
+    //
+    // It fails closed. An Enter sent into a screen nobody has read is how #467 happened, so a
+    // plan with words is typed only into a screen the host can read (nothing is typed otherwise),
+    // and words that do not show on it within WordsWait are left as they are: their Enter, and
+    // anything after them, is never pressed, and the answer is reported inserted, for the person
+    // to finish at the machine. Held says why; null when every key went.
+    async Task<(InjectionResult Result, string? Held)> TypeWordsApartAsync(string sessionId, int pid, KeyPlan plan)
     {
+        if (plan.Sends.Any(s => s.Enter && CopilotPlanner.HasWords(s.Text))
+            && await CountOnScreenAsync(pid, WordsOnScreen.Tail(plan.Sends.First(s => s.Enter && CopilotPlanner.HasWords(s.Text)).Text)) is null)
+        {
+            return (new InjectionResult(InjectionStatus.NothingTyped,
+                "the host could not read the session's screen, which it needs to see typed words before it submits them; answer at the machine"), null);
+        }
         var pending = new List<KeySend>();
         var typedAny = false;
         foreach (var send in plan.Sends)
@@ -277,20 +292,27 @@ public sealed class AnswerService : ISessionAnswerer
             if (!send.Enter || !CopilotPlanner.HasWords(send.Text)) { pending.Add(send); continue; }
             var tail = WordsOnScreen.Tail(send.Text);
             var before = await CountOnScreenAsync(pid, tail);
+            if (before is null)
+            {
+                // Stopped here: nothing more goes, not even the fields before these words.
+                return typedAny ? (new InjectionResult(InjectionStatus.Typed, "ok"), "the session's screen could no longer be read")
+                    : (new InjectionResult(InjectionStatus.NothingTyped, "the host could not read the session's screen; answer at the machine"), null);
+            }
             pending.Add(send with { Enter = false, EnterDelayMs = 0, PauseAfterMs = 0 });
             var words = await TypeAsync(pid, new KeyPlan(pending));
-            if (words.Status != InjectionStatus.Typed) { return AfterPart(words, typedAny); }
+            if (words.Status != InjectionStatus.Typed) { return (AfterPart(words, typedAny), null); }
             typedAny = true;
             pending = [];
-            if (before is { } shown && !await AwaitOnScreenAsync(pid, tail, shown))
+            if (!await AwaitOnScreenAsync(pid, tail, before.Value))
             {
-                log($"the words typed into {Short(sessionId)} (pid {pid}) did not show on its screen within {options.WordsWait.TotalSeconds:0.#} s; Enter goes after the usual pause");
+                log($"the words typed into {Short(sessionId)} (pid {pid}) did not show on its screen within {options.WordsWait.TotalSeconds:0.#} s; their Enter is not pressed");
+                return (words, $"the words did not show on the session's screen within {options.WordsWait.TotalSeconds:0.#} seconds");
             }
             pending.Add(new KeySend("", true, send.EnterDelayMs, send.PauseAfterMs));
         }
-        if (pending.Count == 0) { return new InjectionResult(InjectionStatus.Typed, "ok"); }
+        if (pending.Count == 0) { return (new InjectionResult(InjectionStatus.Typed, "ok"), null); }
         var rest = await TypeAsync(pid, new KeyPlan(pending));
-        return AfterPart(rest, typedAny);
+        return (AfterPart(rest, typedAny), null);
     }
 
     // Nothing typed by a later part of a plan whose earlier part went is not nothing typed.
