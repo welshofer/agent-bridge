@@ -5,8 +5,10 @@ the owner after the [implemented-contract audit](headless-client.md), under #388
 This does not authorize enrollment, release, migration or connecting HA. After an
 independent Opus security review, the owner approved only the bounded host-only
 foundation described below: opt-in, off by default, and disposable-host testing.
-The review found an existing unpinned-peer authority gap and three specification
-gaps; its completion is not approval of a future implementation.
+The review found an existing unpinned-peer authority gap and enrollment/standing-access
+specification gaps; its completion is not implementation approval. The bounded
+runtime foundation is separately under review in [PR #407](https://github.com/danswett/agent-bridge/pull/407),
+not merged or deployed by this documentation change.
 
 ## Scope and trust boundary
 
@@ -108,8 +110,8 @@ no relay credential or enrollment flow and is tested only on disposable hosts.
 
 | Pinned role | Remote authority in enforcing mode |
 |---|---|
-| Person | Existing registered person operations, subject to all existing checks |
-| Host | Explicit existing host-to-host hello, usage and transfer operations only |
+| Person | Existing registered person operations except `session.transfer`, subject to all existing checks |
+| Host | `hello`, `usage.get` (including shared readings), `session.transfer` only; no `usage.subscribe` |
 | Service | `hello`, `sessions.list`, `session.get`, `sessions.subscribe` only |
 | Unknown/unpinned | None, regardless of claimed intro kind |
 
@@ -119,6 +121,8 @@ request, including channels the host initiated; an admission check only in the
 responder path is insufficient. Reject unpinned peers in the shared intro path
 for both handshake directions. Outbound usage/transfer peers must have host-role
 pins, not merely relay presence labelled `host`.
+Host pins require the same owner-controlled full-key transfer as person/service
+pins; a relay-provided key or short fingerprint is not approval.
 
 Principals inside requests do not inherit the carrier's authority. Resolve transfer
 signers/`Principal.Device` and `By`, destination/source devices (`To`/`From`) and
@@ -130,13 +134,31 @@ Unknown operations are denied, not inherited by a new capability or intro kind.
 The versioned local store binds the full SEC1 key, role, host/account, generation,
 expiry and revocation. Writes are atomic and durable using the existing durable
 file mechanism. Missing, truncated, corrupt or newer-schema state fails closed
-while enforcement is enabled. Re-approval creates a new generation; revoked or
-observably expired generations stay invalid after reload. Active expiry uses a
+while enforcement is enabled. The enforcement switch lives outside that store,
+so deleting the store cannot disable enforcement. Re-approval creates a new
+generation; revoked or observably expired generations stay invalid after reload. Active expiry uses a
 monotonic deadline so moving the wall clock back cannot prolong an open grant.
-Detected clock rollback fails closed rather than renewing authority.
+Detected clock rollback fails closed rather than renewing authority. The pilot
+treats any observed backward UTC movement, including a clock correction, as a
+lockout until explicit owner reset; this is not a production clock-tolerance policy.
+
+Enforcement takes effect only at a host restart, not by live-editing the mode.
+Every open channel is nevertheless rechecked on pin changes and expiry, including
+outbound event sends and already-running feeds. Existing `PeerUsage` readings from
+devices without current host-role pins are discarded when enforcing.
+
+Standing access is authority too: saved Web Push subscriptions must bind the full
+approved person key, store epoch and grant generation, not just a relay device ID. Legacy,
+unbound subscriptions are dropped in enforcing mode and require an authorized
+person to register again. Recheck that binding at enqueue and delivery time;
+revocation, expiry, reset or reload removes unauthorized subscriptions and queued
+notices, as well as closing channels and feeds. A later reapproval must not
+reactivate an earlier subscription generation. Notices already handed to the push
+sender cannot be recalled, including in-flight sends. Cover legacy-to-enforcing restart, revocation/expiry with queued notices,
+reload and active feeds in tests.
 
 Initial pin management is explicit seeding through the existing guarded app-only
-`host.*` management boundary, not a remote operation, enrollment UI or automatic
+`host.peers.*` management boundary, not a remote operation, enrollment UI or automatic
 presence import. The #67 caller guard is a safety rail, **not** a boundary against
 arbitrary processes running as the same OS user, which can read/change that user's
 files. OS user-presence confirmation remains a separate enrollment decision.

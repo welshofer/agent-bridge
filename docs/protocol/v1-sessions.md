@@ -145,7 +145,7 @@ state. Before the barrier there is one distinct upsert per counted session and t
 barrier revision equals the response revision. A session changing while the snapshot
 is sent arrives again as a live upsert **after** the barrier. A receiver must not
 mark an incomplete or mismatched snapshot authoritative. The current host feed may
-skip an oversized event without a sequence gap; clients should fail unavailable
+skip an oversized event without a sequence gap; clients should treat the state as unavailable
 rather than accepting that partial snapshot. When a channel closes, the client
 subscribes again on the new channel.
 
@@ -681,9 +681,20 @@ endpoint at some time, and the push's `Topic`, `TTL` and `Urgency` headers: the 
 hash, which names no session. The subscription's keys reach only the host, over the
 end-to-end channel. The device shows the notice on its lock screen.
 
-A relay is not trusted to tell the truth about who is in an account. A hostile one could
-present its own device as the account's and register a subscription, but it could equally
-open a channel and read `sessions.list`, so `push` gives it nothing more.
+A relay is not trusted to tell the truth about who is in an account. In legacy mode,
+a hostile one could present its own device as the account's, register a subscription
+or open a channel and read `sessions.list`. This is a baseline exposure, not a safe
+authorization model for scoped clients.
+
+The proposed opt-in trusted-peer foundation must authorize standing push access as
+well as requests: bind subscriptions to a full person key, store epoch and grant generation,
+recheck at enqueue and delivery, and remove unauthorized subscriptions and queued
+notices on revocation, expiry, reset or reload. Legacy subscriptions without that
+binding must not survive an enforcing restart automatically. Notices already handed
+to the push sender cannot be recalled, including in-flight sends. The default-off
+implementation is separately under review in [PR #407](https://github.com/danswett/agent-bridge/pull/407);
+this documentation change does not merge, deploy or enable it. See the
+[enrollment proposal](headless-enrollment-proposal.md#owner-approved-host-only-foundation).
 
 ## Types
 
