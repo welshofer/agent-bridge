@@ -91,3 +91,8 @@ This audit makes no runtime authorization change and does not close #388 or HA
 until the above boundary is reviewed and enforced. Bridge #319 and G5/G6/G7 stay
 intact. The built-in HA connector remains a compatibility path until verified
 replacement and rollback; #389 does not authorize premature removal.
+
+The owner selected **minimal scoped headless enrollment design first**, rather
+than implementing the entire signed-roster roadmap immediately. See the
+[review proposal](headless-enrollment-proposal.md), including the required
+trusted-peer/mixed-fleet boundary. It is not runtime or security approval.

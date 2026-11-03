@@ -104,7 +104,9 @@ In flight on #317 (publication owner above):
   enrollment/grants boundary. The first Python slice is read-only application
   conformance over a supplied channel, not production connectivity. Reviewed
   generic enrollment/host authorization and encrypted Python interoperability
-  remain prerequisites. Controls stay disabled.
+  remain prerequisites. The owner selected a minimal scoped enrollment design
+  first; the [proposal](protocol/headless-enrollment-proposal.md) is for protocol/
+  security review, not runtime approval. Controls stay disabled.
 - #319: writer cutover stays blocked on validated HA replacement and disposable
   migration/rollback. #389 connector/credential cleanup stays blocked on that
   verified migration. No live HA or legacy-install changes during development.
