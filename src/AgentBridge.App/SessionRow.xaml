@@ -99,7 +99,7 @@
             FontWeight="{x:Bind local:SessionRow.Weight(Card.Unread), Mode=OneWay}"
             Text="{x:Bind Card.Title, Mode=OneWay}" />
         <!-- The same line height as the title, so the two share line 1's baseline. -->
-        <Grid Grid.Row="1" Grid.Column="2" Height="20">
+        <Grid Grid.Row="1" Grid.Column="2" Height="20" VerticalAlignment="Top">
             <Ellipse
                 Width="6"
                 Height="6"
