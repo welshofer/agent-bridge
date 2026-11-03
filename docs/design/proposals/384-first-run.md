@@ -1,8 +1,9 @@
 # Proposal #384: first-run setup and Settings
 
-> **Proposal — not approved; owner approval required before ui.md changes.** Nothing here is
-> spec. [ui.md](../ui.md) is unchanged, and wins wherever this page and it disagree. The
-> owner's answers to §12 decide what, if anything, moves into ui.md, and which slices follow.
+> **Proposal — decisions approved 2026-11-03; not yet spec.** The owner accepted the
+> recommended option (a) for all 13 decisions in §12. [ui.md](../ui.md) is unchanged and still
+> wins wherever this page and it disagree; the approved decisions move into ui.md in a
+> follow-up PR before slice 5 is built.
 
 *Written as a draft for the owner, from the design track on 2026-11-03.* Issues:
 [#384](https://github.com/danswett/agent-bridge/issues/384) (the scope),
@@ -442,9 +443,9 @@ and sign-in adapters; (4) the Workspaces and trust editors, reusing the existing
 guided shell over them; (6) Verify's correlated test sessions. Each UI slice changes ui.md
 first, in its own PR, for only the parts the owner approved.
 
-## 12. Open decisions for the owner
+## 12. Decisions for the owner
 
-Each lists the recommended option first.
+Each lists the recommended option first. **Owner answer (2026-11-03): (a) for all 13.**
 
 1. **Working's look.** (a) **Recommended:** the neutral `done` ring with a check, text2 words;
    colour only for Needs you and Danger. (b) A new success token and colour. (a) follows the
