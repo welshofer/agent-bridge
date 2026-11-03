@@ -40,8 +40,9 @@ internal sealed class OutcomeMemory<T>(TimeProvider time, TimeSpan rememberFor)
     // a channel that closes mid-delivery must not cut it short, and a resend on the next
     // channel gets the outcome. recheck, given a settled outcome, may say what it has come to
     // since (an unconfirmed answer the session recorded late, #467); it must never act, only
-    // read, and what it says is kept as the request's outcome from then on.
-    public Task<T> Once(Guid key, Func<Task<T>> deliver, Action<T> settled, Func<T, T?>? recheck = null)
+    // read, and what it says is kept as the request's outcome from then on. It may take a
+    // bounded moment, and a repeat meanwhile gets that same recheck's outcome.
+    public Task<T> Once(Guid key, Func<Task<T>> deliver, Action<T> settled, Func<T, Task<T?>>? recheck = null)
     {
         TaskCompletionSource<T> outcome;
         Entry entry;
@@ -50,11 +51,9 @@ internal sealed class OutcomeMemory<T>(TimeProvider time, TimeSpan rememberFor)
             Forget();
             if (requests.TryGetValue(key, out var known))
             {
-                if (recheck is not null && known.Settled is not null && known.Outcome.IsCompletedSuccessfully
-                    && recheck(known.Outcome.Result) is { } later)
+                if (recheck is not null && known.Settled is not null && known.Outcome.IsCompletedSuccessfully)
                 {
-                    known.Outcome = Task.FromResult(later);
-                    settled(later);
+                    known.Outcome = Recheck(recheck, known.Outcome.Result);
                 }
                 return known.Outcome;
             }
@@ -70,6 +69,16 @@ internal sealed class OutcomeMemory<T>(TimeProvider time, TimeSpan rememberFor)
             outcome.SetResult(result);
         }, CancellationToken.None);
         return outcome.Task;
+
+        async Task<T> Recheck(Func<T, Task<T?>> read, T first)
+        {
+            T? later;
+            try { later = await read(first); }
+            catch (Exception) { later = default; }
+            if (later is null) { return first; }
+            settled(later);
+            return later;
+        }
     }
 
     void Forget()

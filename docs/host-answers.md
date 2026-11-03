@@ -61,10 +61,14 @@ submit). Arrows are the VT sequences `ESC [ A` / `ESC [ B` typed as characters.
     words in as input of their own. The keys before the words (the fields before, or Other's
     walk) go first, on their own, and how often the words' end already shows is counted on
     the field they go to: once the screen has changed from how it stood before those keys,
-    and reads the same twice running. Counted before them, a label of the new field reading
-    like the words could pass for them, and the same words given to the field before could
-    hide them. It fails closed: an answer with words is not typed at all into a screen the
-    host cannot read (`refused`, nothing typed), and a field or words that do not show within
+    and reads the same twice running. The Enter that commits the field before goes alone,
+    once the screen has settled from that field's keys, so the change is the form moving on
+    and not an option list's highlight repainting. Counted before them, a label of the new
+    field reading like the words could pass for them, and the same words given to the field
+    before could hide them. It fails closed: an answer with words is not typed at all into a
+    screen the host cannot read, nor words made only of spaces and line-drawing characters,
+    which leave nothing to look for (`refused`, nothing typed); and a field or words that do
+    not show, or a screen that does not settle, within
     3 s are left as they are, with neither the words, their Enter nor any later key pressed
     (`unconfirmed`, stage `inserted`, for the person to finish at the machine). Every write
     after the first follows a wait on the screen, so the last checks before typing (step 5:
@@ -273,7 +277,8 @@ In order, for every answer:
    answer came to be `unconfirmed`, an interrupted injection included. A Copilot record whose
    completion has not followed it gets a second from when a read first found it, as it does
    while first watched, for a completion saying the call failed; after that the record alone
-   decides.
+   decides. That second is waited out within the read, so the one resend a client makes per
+   reconnect settles it.
    Copilot and Claude; Codex records nothing to read.
 
 ## agent-ha-bridge (design G5)

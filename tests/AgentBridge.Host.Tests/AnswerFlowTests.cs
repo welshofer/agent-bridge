@@ -362,21 +362,37 @@ public sealed class AnswerFlowTests : IAsyncLifetime
 
     static string? Stage(JsonElement result) => result.TryGetProperty("stage", out var s) ? s.GetString() : null;
 
-    // The CLI's screen: the option list until its keys have gone, then the text field, with the
-    // words once it has drawn them. Before is what else the option list shows.
-    static List<string> FormScreen(bool field, bool words, string? before = null) => field
-        ? ["Approve the mark?", "Feedback (optional)", "╭──────────────╮", words ? $"│ {Feedback} │" : "│              │", "╰──────────────╯"]
-        : before is null ? ["Approve the mark?", "  ❯ a", "    b", "    c"] : ["Approve the mark?", before, "  ❯ a", "    b", "    c"];
+    // The CLI's screen: the option list, its caret moved once its keys have gone, until it takes
+    // an Enter; then the text field, with the words once it has drawn them. Before is what else
+    // the option list shows; hint, what else the text field does.
+    static List<string> FormScreen(bool field, bool words, string? before = null, bool moved = false, string? hint = null)
+    {
+        if (field)
+        {
+            List<string> rows = ["Approve the mark?", "Feedback (optional)"];
+            if (hint is not null) { rows.Add(hint); }
+            return [.. rows, "╭──────────────╮", words ? $"│ {Feedback} │" : "│              │", "╰──────────────╯"];
+        }
+        List<string> list = ["Approve the mark?"];
+        if (before is not null) { list.Add(before); }
+        return [.. list, moved ? "    a" : "  ❯ a", moved ? "  ❯ b" : "    b", "    c"];
+    }
 
     static bool HasEnterOnly(KeyPlan plan) => plan.Sends is [{ Text: "", Enter: true }];
 
-    bool Picked() => injector.Plans.Count > 0;
+    // The option list has taken its Enter, and the form moved to the text field.
+    bool Picked() => injector.Plans.Any(p => p.Plan.Sends.Any(s => s.Enter));
+
+    bool Moved() => injector.Plans.Count > 0;
 
     bool WordsTyped() => injector.Plans.Any(p => p.Plan.Sends.Any(s => s.Text == Feedback));
 
+    // The Enter that submits the words: alone, after them.
+    bool Submits(KeyPlan plan) => HasEnterOnly(plan) && WordsTyped();
+
     // A CLI that moves to the text field once the option is picked, and draws the words as soon
     // as they are typed.
-    void DrawsWords() => injector.Screen = () => FormScreen(Picked(), WordsTyped());
+    void DrawsWords() => injector.Screen = () => FormScreen(Picked(), WordsTyped(), moved: Moved());
 
     [Fact]
     public async Task A_forms_words_the_CLI_is_slow_to_draw_get_their_Enter_only_once_they_show_on_its_screen()
@@ -384,27 +400,27 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         await AskFormAsync();
         var drawAt = DateTime.MaxValue;
         injector.Shows = Feedback;
-        injector.Screen = () => FormScreen(Picked(), DateTime.UtcNow >= drawAt);
+        injector.Screen = () => FormScreen(Picked(), DateTime.UtcNow >= drawAt, moved: Moved());
         injector.OnInject = () =>
         {
             var plan = injector.Plans[^1].Plan;
             // A busy CLI takes the words in, and draws them, well after they were typed.
             if (plan.Sends.Any(s => s.Text == Feedback)) { drawAt = DateTime.UtcNow.AddMilliseconds(700); }
-            if (HasEnterOnly(plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); }
+            if (Submits(plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); }
         };
         var ch = await OpenAsync();
 
         var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
 
         Assert.Equal("delivered", result.GetProperty("outcome").GetString());
-        Assert.Equal(3, injector.Plans.Count);
-        // The option list as before, then the words with no Enter of their own.
-        Assert.True(injector.Plans[0].Plan.Sends[^1].Enter);
-        Assert.DoesNotContain(injector.Plans[0].Plan.Sends, s => s.Text == Feedback);
-        Assert.Equal((Feedback, false), (Assert.Single(injector.Plans[1].Plan.Sends).Text, injector.Plans[1].Plan.Sends[0].Enter));
+        Assert.Equal(4, injector.Plans.Count);
+        // The option list's keys, then its Enter alone, then the words with no Enter of their own.
+        Assert.DoesNotContain(injector.Plans[0].Plan.Sends, s => s.Enter || s.Text == Feedback);
+        Assert.True(HasEnterOnly(injector.Plans[1].Plan));
+        Assert.Equal((Feedback, false), (Assert.Single(injector.Plans[2].Plan.Sends).Text, injector.Plans[2].Plan.Sends[0].Enter));
         // Their Enter alone, and only once the screen showed them.
-        Assert.True(HasEnterOnly(injector.Plans[2].Plan));
-        Assert.True(injector.At[2] >= injector.SeenAt, $"Enter at {injector.At[2]:O}, words seen at {injector.SeenAt:O}");
+        Assert.True(HasEnterOnly(injector.Plans[3].Plan));
+        Assert.True(injector.At[3] >= injector.SeenAt, $"Enter at {injector.At[3]:O}, words seen at {injector.SeenAt:O}");
     }
 
     [Fact]
@@ -414,8 +430,8 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         // and the text field does not until they are typed. Counted before the option's keys,
         // they would seem to be there already, and typing them would not seem to add them.
         await AskFormAsync();
-        injector.Screen = () => FormScreen(Picked(), WordsTyped(), before: $"  Last time: {Feedback}");
-        injector.OnInject = () => { if (HasEnterOnly(injector.Plans[^1].Plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); } };
+        injector.Screen = () => FormScreen(Picked(), WordsTyped(), before: $"  Last time: {Feedback}", moved: Moved());
+        injector.OnInject = () => { if (Submits(injector.Plans[^1].Plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); } };
         var ch = await OpenAsync();
 
         var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
@@ -425,10 +441,38 @@ public sealed class AnswerFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_list_that_repaints_before_it_takes_its_Enter_is_not_taken_for_the_field_the_words_go_to()
+    {
+        // A busy CLI moves the caret at once, and takes the Enter that commits the option well
+        // after. The text field it then shows has a hint reading like the words: counted while
+        // the list was still up, the hint alone would pass for the words, and their Enter go
+        // before they were drawn.
+        await AskFormAsync();
+        var fieldAt = DateTime.MaxValue;
+        var drawAt = DateTime.MaxValue;
+        injector.Shows = $"│ {Feedback} │";
+        injector.Screen = () => FormScreen(DateTime.UtcNow >= fieldAt, DateTime.UtcNow >= drawAt, moved: Moved(), hint: $"e.g. {Feedback}");
+        injector.OnInject = () =>
+        {
+            var plan = injector.Plans[^1].Plan;
+            if (fieldAt == DateTime.MaxValue && plan.Sends.Any(s => s.Enter)) { fieldAt = DateTime.UtcNow.AddMilliseconds(300); }
+            if (plan.Sends.Any(s => s.Text == Feedback)) { drawAt = DateTime.UtcNow.AddMilliseconds(400); }
+            if (Submits(plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); }
+        };
+        var ch = await OpenAsync();
+
+        var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
+
+        Assert.Equal("delivered", result.GetProperty("outcome").GetString());
+        Assert.True(HasEnterOnly(injector.Plans[^1].Plan));
+        Assert.True(injector.At[^1] >= injector.SeenAt, $"Enter at {injector.At[^1]:O}, words seen at {injector.SeenAt:O}");
+    }
+
+    [Fact]
     public async Task Words_are_not_typed_when_the_field_they_go_to_never_shows()
     {
-        // The option's keys went, and the screen never moved on: whatever it is showing, the
-        // words are not for it.
+        // The option's keys and its Enter went, and the screen never moved on: whatever it is
+        // showing, the words are not for it.
         await AskFormAsync();
         injector.Screen = () => FormScreen(field: false, words: false);
         var ch = await OpenAsync();
@@ -437,8 +481,23 @@ public sealed class AnswerFlowTests : IAsyncLifetime
 
         Assert.Equal(("unconfirmed", "inserted"), (result.GetProperty("outcome").GetString(), Stage(result)));
         Assert.Contains("did not show", result.GetProperty("reason").GetString());
-        var (_, plan) = Assert.Single(injector.Plans);
-        Assert.DoesNotContain(plan.Sends, s => s.Text == Feedback);
+        Assert.Equal(2, injector.Plans.Count);
+        Assert.DoesNotContain(injector.Plans, p => p.Plan.Sends.Any(s => s.Text == Feedback));
+    }
+
+    [Fact]
+    public async Task Words_the_screen_could_never_show_are_refused_before_anything_is_typed()
+    {
+        // Only line drawing: nothing of it is looked for on screen, so its Enter could never go.
+        await AskFormAsync();
+        DrawsWords();
+        var ch = await OpenAsync();
+
+        var (outcome, reason) = await AnswerAsync(ch, new { pick = "b", feedback = "────" }, question: "q2");
+
+        Assert.Equal("refused", outcome);
+        Assert.Contains("line-drawing", reason);
+        Assert.Empty(injector.Plans);
     }
 
     [Fact]
@@ -454,7 +513,7 @@ public sealed class AnswerFlowTests : IAsyncLifetime
 
         Assert.Equal(("unconfirmed", "inserted"), (result.GetProperty("outcome").GetString(), Stage(result)));
         Assert.Contains("may not have been submitted", result.GetProperty("reason").GetString());
-        Assert.Equal(3, injector.Plans.Count);
+        Assert.Equal(4, injector.Plans.Count);
         Assert.Equal(2, injector.Plans.Sum(p => p.Plan.Sends.Count(s => s.Enter)));
     }
 
@@ -463,7 +522,7 @@ public sealed class AnswerFlowTests : IAsyncLifetime
     {
         // The CLI never draws the words: whatever state it is in, an Enter now could go anywhere.
         await AskFormAsync();
-        injector.Screen = () => FormScreen(Picked(), words: false);
+        injector.Screen = () => FormScreen(Picked(), words: false, moved: Moved());
         var ch = await OpenAsync();
 
         var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
@@ -471,8 +530,8 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         Assert.Equal(("unconfirmed", "inserted"), (result.GetProperty("outcome").GetString(), Stage(result)));
         Assert.Contains("not submitted", result.GetProperty("reason").GetString());
         Assert.Contains("finish it at the machine", result.GetProperty("reason").GetString());
-        // The option list's keys and the words went; no Enter after the words, ever.
-        Assert.Equal(2, injector.Plans.Count);
+        // The option list's keys, its Enter and the words went; no Enter after the words, ever.
+        Assert.Equal(3, injector.Plans.Count);
         Assert.Equal((Feedback, false), (injector.Plans[^1].Plan.Sends[^1].Text, injector.Plans[^1].Plan.Sends[^1].Enter));
         Assert.Equal(1, injector.Plans.Sum(p => p.Plan.Sends.Count(s => s.Enter)));
     }
@@ -496,7 +555,8 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
 
         Assert.Equal(("unconfirmed", "committed"), (result.GetProperty("outcome").GetString(), Stage(result)));
-        Assert.DoesNotContain(injector.Plans, p => HasEnterOnly(p.Plan));
+        // Nothing after the words.
+        Assert.Contains(injector.Plans[^1].Plan.Sends, s => s.Text == Feedback);
     }
 
     [Fact]
@@ -512,7 +572,7 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         Assert.Empty(injector.Plans);
         // Nothing typed, so the prompt may still be answered once the screen can be read.
         DrawsWords();
-        injector.OnInject = () => { if (HasEnterOnly(injector.Plans[^1].Plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); } };
+        injector.OnInject = () => { if (Submits(injector.Plans[^1].Plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); } };
         Assert.Equal("delivered", (await AnswerAsync(ch, FormAnswer, question: "q2")).Outcome);
     }
 
@@ -565,7 +625,7 @@ public sealed class AnswerFlowTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_late_record_whose_completion_never_follows_is_taken_after_the_same_grace_as_at_first()
+    public async Task A_late_record_whose_completion_never_follows_settles_on_the_one_resend_a_reconnect_makes()
     {
         await AskFormAsync();
         DrawsWords();
@@ -573,13 +633,13 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         var request = Guid.NewGuid().ToString();
         Assert.Equal("inserted", Stage(await AnswerResultAsync(ch, FormAnswer, request)));
 
-        // Recorded at the machine, and the call's completion not (yet) written.
+        // Recorded at the machine, and the call's completion never written. A client asks once
+        // per reconnect: the moment allowed for a completion that might say the call failed is
+        // waited out within that one ask.
         Fixture.Append(events, Recorded("q2", FormAnswer));
-        // Found just now: a moment for a completion that might say the call failed.
-        Assert.Equal("unconfirmed", (await AnswerResultAsync(ch, FormAnswer, request)).GetProperty("outcome").GetString());
-        await Task.Delay(TimeSpan.FromSeconds(1.2));
+        var again = await AnswerResultAsync(await OpenAsync(), FormAnswer, request);
 
-        Assert.Equal("delivered", (await AnswerResultAsync(await OpenAsync(), FormAnswer, request)).GetProperty("outcome").GetString());
+        Assert.Equal("delivered", again.GetProperty("outcome").GetString());
     }
 
     [Fact]
