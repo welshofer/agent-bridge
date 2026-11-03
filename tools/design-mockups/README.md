@@ -42,6 +42,21 @@ leaves them out. Render one proposal's boards beside its page by naming their pr
 node render.js ../../design/canvas ../../docs/design/proposals/253-attention Proposal-253-
 ```
 
+Proposal #384 (first-run setup and Settings) draws most of its boards from one parametric
+board, `Proposal-384-Windows.dc.html` (props `theme` = dark, light or hc; `screen`; `width` =
+1440, or 720 for the compact layout). Each `Proposal-384-<Screen>[-Light].dc.html` is a
+one-line `<dc-import>` of it, and only those wrappers are in `canvas.json`'s order. The phone
+board and the states matrix are their own boards. Re-render them, then the contact sheet:
+
+```
+node render.js ../../design/canvas ../../docs/design/proposals/384-first-run Proposal-384-
+node contact-sheet.js ../../docs/design/proposals/384-first-run proposal-384-
+```
+
+`contact-sheet.js <dir> <prefix> [out.png] [columns]` tiles every `<prefix>*.png` in a folder,
+sorted by name, into `contact-sheet.png` beside them. It uses the same Playwright and Inter as
+the renderer, so it runs offline too.
+
 ## Motion preview
 
 `npm run motion` records [`docs/design/motion-preview.html`](../../docs/design/motion-preview.html)
