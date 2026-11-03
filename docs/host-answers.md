@@ -58,11 +58,19 @@ submit). Arrows are the VT sequences `ESC [ A` / `ESC [ B` typed as characters.
     before their Enter, as option lists are, the words and the Enter reached a busy CLI as
     one paste, and Copilot 1.0.105's form took the Enter as a new line in the text field:
     the answer sat typed but never submitted. Showing on screen proves the CLI has taken the
-    words in as input of their own. It fails closed: an answer with words is not typed at
-    all into a screen the host cannot read (`refused`, nothing typed), and words that do not
-    show within 3 s are left as they are, with neither their Enter nor any later key
-    pressed (`unconfirmed`, stage `inserted`, for the person to finish at the machine). An
-    Enter sent into a screen nobody has read is how #467 happened. An optional text field left
+    words in as input of their own. The keys before the words (the fields before, or Other's
+    walk) go first, on their own, and how often the words' end already shows is counted on
+    the field they go to: once the screen has changed from how it stood before those keys,
+    and reads the same twice running. Counted before them, a label of the new field reading
+    like the words could pass for them, and the same words given to the field before could
+    hide them. It fails closed: an answer with words is not typed at all into a screen the
+    host cannot read (`refused`, nothing typed), and a field or words that do not show within
+    3 s are left as they are, with neither the words, their Enter nor any later key pressed
+    (`unconfirmed`, stage `inserted`, for the person to finish at the machine). Every write
+    after the first follows a wait on the screen, so the last checks before typing (step 5:
+    agent-ha-bridge, the call still unanswered, no other prompt waiting, the process) are made
+    again before each, and stop it in the same way. An Enter sent into a screen nobody has
+    read is how #467 happened. An optional text field left
     out is skipped with Enter; an option list cannot be left out, since Enter commits
     whatever its caret is on.
 * **Other** (a lone option list): Up × (N−1), Down × N as one burst with no Enter, 400 ms
@@ -261,8 +269,12 @@ In order, for every answer:
    the same call's record again from the same point, and types nothing. An answer recorded
    since, the one typed (submitted at the machine, or recorded late), makes the request
    `delivered` from then on; another makes it `committed`. Only that call is read, so a newer
-   question is never answered, and nothing is ever typed twice. Copilot and Claude; Codex
-   records nothing to read.
+   question is never answered, and nothing is ever typed twice. That holds however the
+   answer came to be `unconfirmed`, an interrupted injection included. A Copilot record whose
+   completion has not followed it gets a second from when a read first found it, as it does
+   while first watched, for a completion saying the call failed; after that the record alone
+   decides.
+   Copilot and Claude; Codex records nothing to read.
 
 ## agent-ha-bridge (design G5)
 

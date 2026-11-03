@@ -209,6 +209,22 @@ public sealed class AnswerService : ISessionAnswerer
         // One answer typed at a time, across sessions, and the slot is taken before the last
         // checks: an answer that waited behind another must find its question still asked,
         // and agent-ha-bridge still stopped, when its own turn comes, not when it arrived.
+        // Why the question can no longer be typed into, or null: the last checks before the first
+        // key, made again before each later write of a plan typed in parts (TypeWordsApartAsync).
+        // Between them the host waits on the screen, and the person may answer at the machine,
+        // or a permission prompt open over the form, in the meantime.
+        string? StillAsked()
+        {
+            if (probe.Active() is { } active) { return active; }
+            if (source.Get(session.Id)?.Question?.Id != question.Id) { return "the session is no longer asking that question"; }
+            var now = CopilotTranscript.Find(transcript, question.Id);
+            if (now.Arguments is null || now.Answer is not null || now.SessionEnded) { return "the question was answered or closed while the answer was being typed"; }
+            var prompts = CopilotPermissionTranscript.Before(transcript, "");
+            if (!prompts.Readable) { return "the session's transcript could no longer be read"; }
+            if (prompts.PendingPermissions > 0) { return "Copilot opened another prompt while the answer was being typed"; }
+            return Target(session, AgentKind.Copilot)?.Reason;
+        }
+
         await gate.WaitToTypeAsync();
         CopilotPlan plan;
         long from;
@@ -243,26 +259,34 @@ public sealed class AnswerService : ISessionAnswerer
             (plan, from) = (planned, call.ScannedTo);
 
             if (ledger.Claim(attempt) is { } claimed) { return Refused(claimed); }
-            (typed, held) = await TypeWordsApartAsync(session.Id, pid, plan.Keys);
+            (typed, held) = await TypeWordsApartAsync(session.Id, pid, plan.Keys, StillAsked);
         }
         finally { gate.DoneTyping(); }
 
         log($"typed into {Short(session.Id)} (pid {pid}): {plan.Keys.Describe()} -> {typed.Status} {typed.Detail}{(held is null ? "" : $"; held before its Enter: {held}")}");
-        if (Settle(typed, attempt) is { } settled) { return settled; }
+        var seen = new System.Runtime.CompilerServices.StrongBox<DateTimeOffset?>();
+        AnswerResult? Late() => LateCopilot(transcript, question.Id, from, plan, seen);
         AnswerResult result;
-        if (held is not null) { result = Unconfirmed($"the answer was typed into the prompt but not submitted: {held}, so its Enter was not pressed; finish it at the machine"); }
+        if (Settle(typed, attempt) is { } settled) { result = settled; }
+        else if (held is not null)
+        {
+            // Held before an Enter, perhaps because the question was answered at the machine
+            // meanwhile: what the session has recorded says so, if anything.
+            AnswerResult? recorded;
+            try { recorded = Late(); }
+            catch (Exception) { recorded = null; }
+            result = recorded ?? Unconfirmed($"the answer was typed into the prompt but not submitted: {held}, so its Enter was not pressed; finish it at the machine");
+        }
         else
         {
             try { result = await ConfirmAsync(transcript, question.Id, from, plan); }
             catch (Exception e) { result = Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
         }
-        // Unconfirmed is not the end of it: the person may submit it at the machine, or the
-        // session record it late. A resend of this request then reads the record again, for this
-        // question's own call only, and types nothing (Recheck).
-        if (result.Outcome == AnswerOutcome.Unconfirmed)
-        {
-            Recheckable(request, () => LateCopilot(transcript, question.Id, from, plan));
-        }
+        // Unconfirmed is not the end of it, however it came about, an interrupted injection
+        // included: the person may submit it at the machine, or the session record it late. A
+        // resend of this request then reads the record again, for this question's own call only,
+        // and types nothing (Recheck).
+        if (result.Outcome == AnswerOutcome.Unconfirmed) { Recheckable(request, Late); }
         return result;
     }
 
@@ -272,48 +296,80 @@ public sealed class AnswerService : ISessionAnswerer
     // of one paste, and Copilot's form took it as a new line in a text field: the answer was
     // typed but never submitted, and nothing said so.
     //
+    // Whether they show is counted against how often their end showed before they were typed,
+    // on the field they go to: the keys before them (the fields before, or the walk that opens
+    // Other) go first, on their own, and the count is taken once the screen has changed from how
+    // it stood before them and reads the same twice running. Counted earlier, the field switch
+    // itself would move the count: a label of the new field reading like the words could pass
+    // for them, and the same words given to the field before could hide them.
+    //
     // It fails closed. An Enter sent into a screen nobody has read is how #467 happened, so a
     // plan with words is typed only into a screen the host can read (nothing is typed otherwise),
-    // and words that do not show on it within WordsWait are left as they are: their Enter, and
-    // anything after them, is never pressed, and the answer is reported inserted, for the person
-    // to finish at the machine. Held says why; null when every key went.
-    async Task<(InjectionResult Result, string? Held)> TypeWordsApartAsync(string sessionId, int pid, KeyPlan plan)
+    // and words or a field that do not show on it within WordsWait are left as they are: their
+    // Enter, and anything after them, is never pressed, and the answer is reported inserted, for
+    // the person to finish at the machine. Every write after the first follows a wait on the
+    // screen, so the question is checked again (stillAsked) before each, and a change stops it
+    // in the same way. Held says why; null when every key went.
+    async Task<(InjectionResult Result, string? Held)> TypeWordsApartAsync(string sessionId, int pid, KeyPlan plan, Func<string?> stillAsked)
     {
-        if (plan.Sends.Any(s => s.Enter && CopilotPlanner.HasWords(s.Text))
-            && await CountOnScreenAsync(pid, WordsOnScreen.Tail(plan.Sends.First(s => s.Enter && CopilotPlanner.HasWords(s.Text)).Text)) is null)
+        if (plan.Sends.Any(IsWords) && await ReadRowsAsync(pid) is null)
         {
             return (new InjectionResult(InjectionStatus.NothingTyped,
                 "the host could not read the session's screen, which it needs to see typed words before it submits them; answer at the machine"), null);
         }
         var pending = new List<KeySend>();
         var typedAny = false;
+        // Stopped here: nothing more goes. Held once anything has been typed; nothing typed, and
+        // the prompt free to be answered again, otherwise.
+        (InjectionResult, string?) Stop(string why) => typedAny
+            ? (new InjectionResult(InjectionStatus.Typed, "ok"), why)
+            : (new InjectionResult(InjectionStatus.NothingTyped, $"{why}; answer at the machine"), null);
         foreach (var send in plan.Sends)
         {
-            if (!send.Enter || !CopilotPlanner.HasWords(send.Text)) { pending.Add(send); continue; }
+            if (!IsWords(send)) { pending.Add(send); continue; }
             var tail = WordsOnScreen.Tail(send.Text);
-            var before = await CountOnScreenAsync(pid, tail);
-            if (before is null)
+            int before;
+            if (pending.Count > 0)
             {
-                // Stopped here: nothing more goes, not even the fields before these words.
-                return typedAny ? (new InjectionResult(InjectionStatus.Typed, "ok"), "the session's screen could no longer be read")
-                    : (new InjectionResult(InjectionStatus.NothingTyped, "the host could not read the session's screen; answer at the machine"), null);
+                var shown = await ReadRowsAsync(pid);
+                if (shown is null) { return Stop("the session's screen could no longer be read"); }
+                if (stillAsked() is { } gone) { return Stop(gone); }
+                var keys = await TypeAsync(pid, new KeyPlan(pending));
+                if (keys.Status != InjectionStatus.Typed) { return (AfterPart(keys, typedAny), null); }
+                typedAny = true;
+                pending = [];
+                var (field, why) = await FieldShownAsync(pid, shown, tail);
+                if (field is null)
+                {
+                    log($"the field the words go to in {Short(sessionId)} (pid {pid}) did not show: {why}; nothing more is typed");
+                    return Stop(why!);
+                }
+                before = field.Value;
             }
-            pending.Add(send with { Enter = false, EnterDelayMs = 0, PauseAfterMs = 0 });
-            var words = await TypeAsync(pid, new KeyPlan(pending));
+            else
+            {
+                if (await CountOnScreenAsync(pid, tail) is not { } count) { return Stop("the session's screen could no longer be read"); }
+                before = count;
+            }
+            if (stillAsked() is { } changed) { return Stop(changed); }
+            var words = await TypeAsync(pid, new KeyPlan([send with { Enter = false, EnterDelayMs = 0, PauseAfterMs = 0 }]));
             if (words.Status != InjectionStatus.Typed) { return (AfterPart(words, typedAny), null); }
             typedAny = true;
-            pending = [];
-            if (!await AwaitOnScreenAsync(pid, tail, before.Value))
+            if (!await AwaitOnScreenAsync(pid, tail, before))
             {
                 log($"the words typed into {Short(sessionId)} (pid {pid}) did not show on its screen within {options.WordsWait.TotalSeconds:0.#} s; their Enter is not pressed");
                 return (words, $"the words did not show on the session's screen within {options.WordsWait.TotalSeconds:0.#} seconds");
             }
+            if (stillAsked() is { } answered) { return Stop(answered); }
             pending.Add(new KeySend("", true, send.EnterDelayMs, send.PauseAfterMs));
         }
         if (pending.Count == 0) { return (new InjectionResult(InjectionStatus.Typed, "ok"), null); }
+        if (typedAny && stillAsked() is { } last) { return Stop(last); }
         var rest = await TypeAsync(pid, new KeyPlan(pending));
         return (AfterPart(rest, typedAny), null);
     }
+
+    static bool IsWords(KeySend send) => send.Enter && CopilotPlanner.HasWords(send.Text);
 
     // Nothing typed by a later part of a plan whose earlier part went is not nothing typed.
     static InjectionResult AfterPart(InjectionResult result, bool typedAny) =>
@@ -321,11 +377,39 @@ public sealed class AnswerService : ISessionAnswerer
             ? new InjectionResult(InjectionStatus.Interrupted, $"{result.Detail}, after part of the answer was typed")
             : result;
 
-    // How often the words' end shows on the session's screen, or null when it cannot be read.
-    async Task<int?> CountOnScreenAsync(int pid, string tail)
+    // The session's screen, or null when it cannot be read.
+    async Task<IReadOnlyList<string>?> ReadRowsAsync(int pid)
     {
-        try { return (await injector.ReadScreenAsync(pid)).Rows is { } rows ? WordsOnScreen.Count(rows, tail) : null; }
+        try { return (await injector.ReadScreenAsync(pid)).Rows; }
         catch (Exception) { return null; }
+    }
+
+    // How often the words' end shows on the session's screen, or null when it cannot be read.
+    async Task<int?> CountOnScreenAsync(int pid, string tail) =>
+        await ReadRowsAsync(pid) is { } rows ? WordsOnScreen.Count(rows, tail) : null;
+
+    // How often the words' end shows on the field they go to: once the screen has changed from
+    // how it stood before the keys that open that field, and reads the same count twice running.
+    // Null, and why, if that does not happen within WordsWait or the screen cannot be read.
+    async Task<(int? Count, string? Why)> FieldShownAsync(int pid, IReadOnlyList<string> shown, string tail)
+    {
+        var started = options.Time.GetTimestamp();
+        int? last = null;
+        while (true)
+        {
+            if (await ReadRowsAsync(pid) is not { } rows) { return (null, "the session's screen could no longer be read"); }
+            if (!rows.SequenceEqual(shown))
+            {
+                var count = WordsOnScreen.Count(rows, tail);
+                if (count == last) { return (count, null); }
+                last = count;
+            }
+            if (options.Time.GetElapsedTime(started) >= options.WordsWait)
+            {
+                return (null, $"the field the words go to did not show on the session's screen within {options.WordsWait.TotalSeconds:0.#} seconds");
+            }
+            await Task.Delay(options.PollInterval, options.Time);
+        }
     }
 
     // Whether the words' end shows once more than it did before they were typed, within WordsWait.
@@ -341,15 +425,27 @@ public sealed class AnswerService : ISessionAnswerer
     }
 
     // A Copilot answer reported unconfirmed, read again: delivered once its call records the
-    // answer typed and completes; committed if it records another; null while nothing new.
-    static AnswerResult? LateCopilot(string transcript, string toolCallId, long from, CopilotPlan plan)
+    // answer typed; committed if it records another; null while nothing new. A record whose
+    // completion has not followed it is given CompletionGrace from when a read first found it,
+    // as ConfirmAsync gives it, so a completion saying the call failed can still be seen; after
+    // that the record alone decides, as it does there.
+    AnswerResult? LateCopilot(string transcript, string toolCallId, long from, CopilotPlan plan, System.Runtime.CompilerServices.StrongBox<DateTimeOffset?> seen)
     {
         var state = CopilotTranscript.Since(transcript, toolCallId, from);
         if (state.Answer is not { } record) { return null; }
-        if (!record.Completed) { return null; }
+        if (!record.Completed)
+        {
+            var now = options.Time.GetUtcNow();
+            DateTimeOffset first;
+            lock (seen) { first = seen.Value ??= now; }
+            if (now - first < CompletionGrace) { return null; }
+        }
         var (matched, reason) = CopilotVerifier.Check(plan, record);
         return matched ? new AnswerResult(AnswerOutcome.Delivered) : Unconfirmed($"{reason}; check at the machine", AnswerStage.Committed);
     }
+
+    // How long a recorded answer waits for its call's completion, which says whether it failed.
+    static readonly TimeSpan CompletionGrace = TimeSpan.FromSeconds(1);
 
     // Watches the transcript, from where it stood before the keys went, for the answer to
     // this tool call.
@@ -367,7 +463,7 @@ public sealed class AnswerService : ISessionAnswerer
                 // side. A form is confirmed only by its structured answer, so it waits for that
                 // up to the timeout; and the completion says whether the call failed, so a
                 // moment is allowed for it to follow.
-                var grace = elapsed - (firstSeen ??= elapsed) < TimeSpan.FromSeconds(1);
+                var grace = elapsed - (firstSeen ??= elapsed) < CompletionGrace;
                 var wait = elapsed < options.ConfirmTimeout
                     && ((record.HumanContent is null && plan.Text is null) || (!record.Completed && grace));
                 if (!wait)
@@ -524,10 +620,13 @@ public sealed class AnswerService : ISessionAnswerer
         finally { gate.DoneTyping(); }
 
         log($"typed into {Short(session.Id)} (pid {pid}): {plan.Keys.Describe()} -> {typed.Status} {typed.Detail}");
-        if (Settle(typed, attempt) is { } settled) { return settled; }
         AnswerResult result;
-        try { result = await ConfirmClaudeAsync(session.Id, pid, transcript, question.Id, from, plan); }
-        catch (Exception e) { result = Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        if (Settle(typed, attempt) is { } settled) { result = settled; }
+        else
+        {
+            try { result = await ConfirmClaudeAsync(session.Id, pid, transcript, question.Id, from, plan); }
+            catch (Exception e) { result = Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        }
         if (result.Outcome == AnswerOutcome.Unconfirmed)
         {
             Recheckable(request, () => LateClaude(transcript, question.Id, from, plan));
