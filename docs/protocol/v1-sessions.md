@@ -140,8 +140,14 @@ Request `data`: `{}`. Result: `{ "revision": 118, "count": 3 }`. Then the host s
    * `discovery.changed`, with `{ "discoveryHeld": {…} }` when the host's discovery becomes
      held or what holds it changes, and `{}` when it clears. Sent once per change.
 
-A session can change while the snapshot is being sent; its upsert then simply arrives
-again. When a channel closes, the client subscribes again on the new channel.
+The response revision/count and snapshot barrier describe the same captured source
+state. Before the barrier there is one distinct upsert per counted session and the
+barrier revision equals the response revision. A session changing while the snapshot
+is sent arrives again as a live upsert **after** the barrier. A receiver must not
+mark an incomplete or mismatched snapshot authoritative. The current host feed may
+skip an oversized event without a sequence gap; clients should fail unavailable
+rather than accepting that partial snapshot. When a channel closes, the client
+subscribes again on the new channel.
 
 A channel has at most one subscription. Calling `sessions.subscribe` again on the same
 channel replaces the existing one: the host answers with a new `{revision, count}`, sends

@@ -32,14 +32,20 @@ the C# `AgentBridge.Protocol` records and `ProtocolJson.Options` at the audited
 commit. They prove serialization/application behavior, not real-host encrypted
 transport, enrollment, revocation or end-to-end authorization.
 
-Supported reads are `hello`, `session.get`, and `sessions.subscribe`. Protocol v1
+The current Python slice supports `hello`, `session.get`, and `sessions.subscribe`;
+it does not yet expose the protocol's `sessions.list`, which is included in the
+proposed generic service allowlist. Protocol v1
 has a 48 KiB UTF-8 message limit; `SecureChannel`'s larger plaintext allowance must
 not replace that application budget. Requests use `id`, replies `re`/`ok`, and
 events `ev`/`seq`/`data`. Unknown fields and enum strings must be tolerated.
 
 Subscriptions start with a response, then snapshot upserts, then
-`sessions.synced`. Only that barrier makes the replacement snapshot authoritative;
-there may be duplicate upserts while discovery changes. Sequence numbers belong
+`sessions.synced` with the response revision. The production source captures the
+response count and that barrier under the same lock: one distinct upsert per
+snapshot session before the barrier, with coalesced/live duplicate upserts only
+after it. Only a consistent, complete barrier makes the replacement authoritative.
+The current host feed can skip an oversized event without a sequence gap; a client
+must not mistake a count mismatch for an empty successful fleet. Sequence numbers belong
 to the whole channel. Unknown events consume sequence numbers too. A gap
 invalidates the projection and requires a new subscribe; a new subscribe response
 is the ordering barrier separating old-feed events from the replacement snapshot.
@@ -95,4 +101,7 @@ replacement and rollback; #389 does not authorize premature removal.
 The owner selected **minimal scoped headless enrollment design first**, rather
 than implementing the entire signed-roster roadmap immediately. See the
 [review proposal](headless-enrollment-proposal.md), including the required
-trusted-peer/mixed-fleet boundary. It is not runtime or security approval.
+trusted-peer/mixed-fleet boundary. After independent review the owner approved only
+the opt-in, default-off, disposable-host-only trusted-peer foundation. Credential,
+enrollment and HA connectivity work still require the remaining protocol decisions
+and independent review of actual runtime enforcement.

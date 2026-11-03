@@ -130,7 +130,7 @@ Two side effects are worth stating plainly:
  │  ┌─────────────────────┐  named pipe    │        │  ┌───────────────┐            │
  │  │  Bridge Host (C#)   │◄──────────────┐│        │  │ Bridge Host   │            │
  │  │  daemon rewrite     │               ││        │  │ (C#, headless)│            │
- │  │  + compat. HA      │   ┌──────────┐││        │  └──────┬────────┘            │
+ │  │  + HA connector    │   ┌──────────┐││        │  └──────┬────────┘            │
  │  └──────┬──────────────┘   │ WinUI 3  │││        └─────────┼─────────────────────┘
  │         │ secure channel   │   app    ├┘│                  │
  │         │ (Noise)          │ tray,    │ │                  │
@@ -421,7 +421,9 @@ at `danswett.github.io/agent-bridge/s2/` for real-device runs.
 
 * **Account** = GitHub user id, through the "Agent Bridge" GitHub OAuth app registered
   under `danswett`. Hosts and the desktop app use the **device flow**, the PWA uses the
-  web flow through the relay. The relay issues its own short-lived session tokens.
+  web flow through the relay. The target uses short-lived session tokens; the
+  audited implementation currently issues 30-day account bearer tokens, not
+  key-bound scoped credentials (see the [headless audit](protocol/headless-client.md)).
   GitHub tokens are not kept on the relay beyond sign-in.
 * **Device** = a long-term P-256 key pair created on first run: TPM/Secure Enclave
   where available, otherwise DPAPI (CurrentUser) or the Keychain. A device also has

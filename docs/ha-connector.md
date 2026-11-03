@@ -34,7 +34,7 @@ dashboard and automation migration, noncompeting cutover, rollback and a
 disposable-HA rehearsal against the replacement. Writer migration still refuses
 under G7 until verified.
 
-Disposition under #387:
+#### Disposition under #387
 
 | Work | Disposition |
 |---|---|
@@ -43,7 +43,7 @@ Disposition under #387:
 | Native shared publisher delivery #318 | Superseded by the HA-side integration/card; no further native publisher rollout |
 | Existing built-in connector, credentials/settings and guards | Retain until #319 proves replacement and rollback; retire only through gated #389 |
 
-#388 owns generic client enrollment/authorization and interoperability prerequisites;
+Issue #388 owns generic client enrollment/authorization and interoperability prerequisites;
 see the [implemented-contract audit](protocol/headless-client.md). The first Python
 application-layer fixture slice is not an installable integration or encrypted
 transport proof. No HA write, legacy configuration change or guard relaxation is

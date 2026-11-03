@@ -41,7 +41,8 @@ without any legacy daemon. #317 now tracks an HA-side custom integration/card in
 [agent-bridge-home-assistant](https://github.com/danswett/agent-bridge-home-assistant),
 not native host publication. #318 is superseded; #319 retains verified migration,
 rollback and rehearsal. The new repository is not installable yet. This replaces
-the planned dashboard retirement, not the current G7 refusal. Copilot CLI session
+the planned dashboard retirement, not the current G7 refusal to migrate the
+configured writer. Copilot CLI session
 `d5ac689c-a9f6-4618-8e8f-9220793487f4` owns this implementation; coordination is on #170.
 
 ## 2. Where things are (2026-11-02)
@@ -105,8 +106,13 @@ In flight on #317 (publication owner above):
   conformance over a supplied channel, not production connectivity. Reviewed
   generic enrollment/host authorization and encrypted Python interoperability
   remain prerequisites. The owner selected a minimal scoped enrollment design
-  first; the [proposal](protocol/headless-enrollment-proposal.md) is for protocol/
-  security review, not runtime approval. Controls stay disabled.
+  first. Independent Opus review identified the existing unpinned-peer authority
+  gap and credential/key-transfer/dispatch specification gaps. The owner approved
+  only an opt-in, default-off, disposable-host-only trusted-peer foundation with
+  explicit roles and durable-store limitations; actual implementation still needs
+  independent review. The [proposal](protocol/headless-enrollment-proposal.md)
+  records that boundary. Relay credentials, enrollment, HA connectivity and
+  controls stay gated on the remaining protocol/security decisions.
 - #319: writer cutover stays blocked on validated HA replacement and disposable
   migration/rollback. #389 connector/credential cleanup stays blocked on that
   verified migration. No live HA or legacy-install changes during development.
