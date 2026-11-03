@@ -4,6 +4,13 @@
 daemon to this host. `agent-bridge-host rollback` puts agent-ha-bridge back exactly as it
 was. Both are explicit, at the machine, reversible and verified (design G8). Issue #38.
 
+**HA compatibility path, not HA-client cutover.** The approved successor is the
+separate HA integration/card (#317), which is not installable yet. The configured
+publication writer is still refused under G7. #319 must first verify replacement,
+explicit entity/dashboard/automation migration and noncompeting rollback; these
+commands do not automatically adopt MQTT-owned entities or authorize that cutover.
+See [HA direction and retained compatibility](ha-connector.md).
+
 ```
 agent-bridge-host migrate [--dry-run] [--bridge-home <dir>] [--hook <file>] [--profile <name>]
 agent-bridge-host rollback [--dry-run] [--profile <name>]
