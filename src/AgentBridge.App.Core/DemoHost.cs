@@ -357,6 +357,10 @@ public sealed class DemoHost : IAsyncDisposable
         return result;
     }
 
+    // A session as a host would send it next, for the self-test: a schedule's or an agent's prompt
+    // arriving (#489), which nothing in the demo sends on its own.
+    public Task Upsert(Session next) => Change(next);
+
     async Task Change(Session next)
     {
         await Task.Delay(400);

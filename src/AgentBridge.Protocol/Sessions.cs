@@ -267,6 +267,14 @@ public enum SessionStatus { Working, Waiting, Idle, Ending }
 [UnknownAs(Person)]
 public enum DriverKind { Person, Agent }
 
+// Who sent activity.userMessage (#489): absent means the person, as from a host before the field.
+// A value this reader doesn't know is still one the host says the person didn't type, so it is
+// never drawn as theirs.
+// Client-side stand-in until the protocol PR for #489 lands: the app reads the field the spec
+// names; the rebase onto that PR takes its definition in place of this one.
+[UnknownAs(Other)]
+public enum UserMessageFrom { Person, Schedule, Agent, Other }
+
 [UnknownAs(Done)]
 public enum ToolStatus { Running, Done, Failed }
 
@@ -337,6 +345,10 @@ public sealed record Activity
     public ToolCall? CurrentTool { get; init; }
     public IReadOnlyList<ToolCall>? History { get; init; }
     public string? UserMessage { get; init; }
+    // Who sent UserMessage, and a short label of the host's such as a schedule's number (at most
+    // 64 bytes, plain text, an agent's). Absent: the person (#489).
+    public UserMessageFrom? UserMessageFrom { get; init; }
+    public string? UserMessageLabel { get; init; }
     public int? TurnCount { get; init; }
     public int? Compactions { get; init; }
     // Work the session started that outlives its own turn, still running. Absent when there
