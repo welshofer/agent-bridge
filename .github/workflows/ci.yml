@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # Stacked product PRs need the same Windows and Linux checks as the final merge.
+    branches: [main, 'codex/**']
 
 permissions:
   contents: read
