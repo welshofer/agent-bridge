@@ -172,10 +172,12 @@ export class SessionsPage {
       // sign-in in the same tab would otherwise have two pages rendering into one list.
       this.#unroute = shell.onRoute(({ route, rest }) => {
         this.launchPanel.setOpen(route === 'launch');
+        this.view.setActive(route === 'sessions');
         // Back on Sessions, what it shows is seen now.
         if (route === 'sessions') { this.#route(rest); this.view.schedule(); this.view.layoutChanged(); }
       });
       this.launchPanel.setOpen(shell.route === 'launch');
+      this.view.setActive(shell.route === 'sessions');
       if (shell.route === 'sessions') { this.#route(shell.rest); }
       this.view.setFilter(shell.query);
       this.#delegateBack($('session-views'));
@@ -488,6 +490,7 @@ export class SessionsPage {
 
   // Everything tied to the signed-in account goes with it.
   clear() {
+    this.view.dispose();
     this.#unroute?.();
     this.#unroute = null;
     this.#listening?.abort();
