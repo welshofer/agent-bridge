@@ -1,5 +1,12 @@
 # The Home Assistant connector
 
+**Compatibility implementation, not the target architecture.** On 2026-11-02 the
+owner redirected #317 to an HA-side custom integration and companion card in
+[agent-bridge-home-assistant](https://github.com/danswett/agent-bridge-home-assistant).
+HA will be a normal authenticated Bridge client; host core will not own HA keys,
+MQTT discovery or dashboard/card publication. The existing connector described
+below stays in place until the replacement and reversible migration are verified.
+
 A machine moved off agent-ha-bridge's PowerShell daemon onto `agent-bridge-host` stays on the
 existing Home Assistant dashboard: its cards, answering, replies, attachments, launch, stop,
 usage, fleet status, update buttons and phone notifications, as today (decided 2026-10-29;
@@ -20,13 +27,29 @@ The plan, with every stage done, is below.
 
 ### Retaining HA without a legacy daemon (#317)
 
-The owner decided on 2026-11-02 to keep the HA dashboard after the legacy daemon is
-retired. #318 implements native shared dashboard/card publication; #319 depends on it
-for an explicit writer handover, rollback and disposable-HA rehearsal. This is not
-permission to bypass G7: the current connector still does not publish shared resources,
-and writer migration remains refused until the replacement is verified.
+The owner decided on 2026-11-02 to keep HA without a legacy daemon, then approved
+HA-as-client rather than extending publication inside every host. #318 is closed
+as superseded/not planned, not completed. #319 now gates explicit entity,
+dashboard and automation migration, noncompeting cutover, rollback and a
+disposable-HA rehearsal against the replacement. Writer migration still refuses
+under G7 until verified.
 
-The first implementation slice ports protocol 1's policy validation, ordinal canonical
+Disposition under #387:
+
+| Work | Disposition |
+|---|---|
+| Merged #322 publication-policy foundation, legacy exporters and fixtures | Retain as compatibility/migration evidence; not authorization to enable a host publisher |
+| Draft #331 runtime publisher, #337 host integration, #345 migration stack | Held; do not merge. Preserve commits/worktrees and extract only relevant fixtures, failure cases and card behavior into reviewed replacement slices |
+| Native shared publisher delivery #318 | Superseded by the HA-side integration/card; no further native publisher rollout |
+| Existing built-in connector, credentials/settings and guards | Retain until #319 proves replacement and rollback; retire only through gated #389 |
+
+#388 owns generic client enrollment/authorization and interoperability prerequisites;
+see the [implemented-contract audit](protocol/headless-client.md). The first Python
+application-layer fixture slice is not an installable integration or encrypted
+transport proof. No HA write, legacy configuration change or guard relaxation is
+authorized by this redirect.
+
+The retained #322 compatibility foundation ports protocol 1's policy validation, ordinal canonical
 policy JSON/digest/resource URL, receipt-progress checks and writer/artifact authorization
 to `HaPublicationPolicy`. Exact rollback pins independently verify the served inline
 card's version and bytes; an opaque file URL cannot prove a pin. It is internal

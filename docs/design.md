@@ -29,7 +29,7 @@ home lab.
 | Machine-to-machine and phone connectivity | **Agent Bridge Relay**: an **untrusted**, end-to-end-encrypted (E2E) rendezvous and relay, **Azure-native and built for massive scale and low latency** (§5.8: account-homed routing across AKS nodes, anycast global load balancer, regions added as stamps, direct WebRTC/LAN paths that upgrade in place). It is also self-hostable as one container, and there is a relay-free LAN-only mode |
 | Identity | **Sign in with GitHub** (an OAuth app owned by `danswett`) scopes the account. **Per-device keys**, approved on an existing device with a matching code, carry the actual trust |
 | Phone | **PWA** first, served from GitHub Pages (not the relay; see §8), with Web Push. Native iOS/Android later on the same protocol and push gateway |
-| Home Assistant | Optional **connector** plug-in: status entities and actionable notifications. The dashboard and its publication machinery are retired |
+| Home Assistant | Optional **HA-side custom integration and companion card**, a normal authenticated Bridge client. The built-in host connector is compatibility-only until verified replacement/migration (#317, #387-#389); the HA dashboard is retained |
 | Macs | **First-class**: the same host, plus a native SwiftUI app with the same pages, menu-bar item, notifications with typed answers, installer and manager as the Windows app. Its code is the base of the later native iPhone app (SwiftUI on both) |
 | Accounts and billing | GitHub `danswett`: repository, Actions (free, the repository is public), Releases, artifact attestations, the OAuth app, and Copilot credits for the implementation work. The relay's hosting is the only recurring cost (see §11) |
 
@@ -53,7 +53,7 @@ not advice. A PR that violates one is not merged.
 | G4 | **Hands off agent hook registrations** (`~/.copilot/hooks/*`, Claude settings, Codex config, instruction files and owned blocks) on any machine that has not explicitly run *Migrate*. Development and test installs use `--no-hooks` or an isolated `COPILOT_HOME` | The Go hook and the PS fallback are how every session reaches the bridge today. A rewritten registration silently detaches all sessions on that machine |
 | G5 | **The new host never injects, launches, stops or writes HA while a PS daemon is active for that user.** It checks the `CopilotBridgeSupervisor_<id>` / daemon mutexes and the `AgentBridgeDaemon_<id>` task at start and on every action, and refuses with a diagnostic. Shadow mode is strictly read-only: it reads transcripts and copies of spool events, never consumes the spool | Two writers typing into one console or both answering one question corrupts sessions. Consuming spool files would starve the PS daemon |
 | G6 | **No writes to the production HA** from development builds. The HA connector is developed against a disposable HA (container in CI, as the existing `Integration` group requires) with a distinct topic root and entity prefix. Pointing the connector at the real HA is part of an explicit per-machine *Migrate* | Writes into `agent_bridge_*`, the `/agent-decisions` dashboard, Lovelace resources or the publication-policy resource collide with the live bridge and its publication fences |
-| G7 | **No competing dashboard writer.** Until the native publisher and reversible handover in #317 are verified, the new stack does not publish the reply card, dashboard or publication policy, and `migrate` refuses the configured PS writer. That writer moves only through an explicit, verified handover with rollback, never by bypassing this check | Publication authority is explicit and fenced. A second writer is exactly the overwrite the fences exist to prevent |
+| G7 | **No competing dashboard writer.** Until the HA-side replacement and reversible migration in #317/#319 are verified, the new stack does not publish the reply card, dashboard or publication policy, and `migrate` refuses the configured PS writer. That writer moves only through an explicit, verified cutover with rollback, never by bypassing this check | Publication authority is explicit and fenced. A second writer is exactly the overwrite the fences exist to prevent |
 | G8 | **Per-machine migration is explicit, reversible and verified**: *Migrate* keeps `~/.agent-ha-bridge` intact, disables (not deletes) the PS task, and *Roll back* restores the task and hook registrations byte for byte. The rollback is exercised in CI and on a VM before it is offered | A failed cutover must cost minutes, not a rebuild |
 | G9 | **Wire compatibility on the HA side for migrated machines** (§3.1, HA connector): a migrated machine's host keeps publishing the same per-machine and per-session MQTT entities (topics, ids, attributes, command inputs) that the existing dashboard renders, verified by contract tests recorded from the PS daemon | That way the existing HA dashboard and phone flow keep showing and answering sessions from migrated machines during the transition |
 | G10 | **Changes to `agent-ha-bridge` are limited** to (a) the opt-in trace recorder, default **off**, and (b) at P3, a migration hand-off hook. Each lands through the normal PR, full suite, analyzer and release process, one release at a time | Keeps the live bridge's release cadence and risk exactly as today |
@@ -97,10 +97,10 @@ Those limits disappear and the cleaner behavior replaces them.
 |---|---|---|
 | **UI** | Generated Lovelace dashboard, 7 custom elements in `agent-bridge-reply-card.js` (CARD_VERSION 1.41.0), button-card, layout-card, card-mod | WinUI 3 and SwiftUI apps, PWA, later native phone apps. Each renders locally from protocol state |
 | **Bus** | `mqtt.publish` over REST for every entity, MQTT discovery, retained topics, `subscribe_trigger`/`mqtt/subscribe` over WS, `/api/states` polling | **Bridge Protocol v1** (§4): snapshot + ordered event stream + commands with acknowledgements, over a secure channel |
-| **Multi-machine hub** | Retained per-machine sensors. Every daemon reads all of them (`Get-DaemonPeerMachines`). One configured writer publishes the shared dashboard under publication fences | Each client aggregates by subscribing to every host directly. **No shared dashboard, so no publication authority, render versions or fences.** Discovery comes from the account's signed device roster (§5.4) |
+| **Multi-machine hub** | Retained per-machine sensors. Every daemon reads all of them (`Get-DaemonPeerMachines`). One configured writer publishes the shared dashboard under publication fences | Each client, including the planned HA integration, aggregates host subscriptions. Standalone clients need no shared dashboard. HA owns its own projections/card; legacy writer retirement remains fenced by #319. Signed trust-roster enrollment (§5.4) is a target, not proof of current admission enforcement (see [headless audit](protocol/headless-client.md)) |
 | **Identity and attribution** | User HA token vs agent HA token. `context.user_id` matched against `agentUserIds` gives the purple edge | Principals are `user@device` and `agent@session`, carried in signed command envelopes (§5.5) |
 | **Trust anchor** | `input_text.agent_bridge_pairing` (HA-native state the broker cannot forge) confirms the pairing SAS code | The matching code is compared on **an existing paired device's screen**. The relay cannot forge either side |
-| **Phone** | HA companion app, `notify.mobile_app_*` with actionable buttons, `mobile_app_notification_action` events | PWA + Web Push now, native apps + APNs/FCM later, both through the relay's **push gateway** with E2E-encrypted payloads. The HA connector remains optional |
+| **Phone** | HA companion app, `notify.mobile_app_*` with actionable buttons, `mobile_app_notification_action` events | PWA + Web Push now, native apps + APNs/FCM later, both through the relay's **push gateway** with E2E-encrypted payloads. Optional HA support moves to the separate integration after verified replacement |
 | **Image store** | `/api/image/upload`, `/api/image/serve`, `image/delete` | Chunked, content-addressed blobs on the secure channel (§4.6) |
 
 Two side effects are worth stating plainly:
@@ -109,9 +109,11 @@ Two side effects are worth stating plainly:
   shared, multi-writer, version-skewed rendering target. That includes publication
   fencing, rollback pins, render fingerprints, card-version gating,
   entity-registry pinning, `config-refresh` recovery and the 255-character workarounds.
-  The standalone clients do not need it. The optional HA connector does: the owner
-  decided on 2026-11-02 (#317) to retain the existing dashboard without a legacy
-  daemon, including native shared publication and a fenced, reversible handover.
+  The standalone clients do not need it. The owner decided on 2026-11-02 (#317)
+  to retain HA without a legacy daemon, then redirected delivery to an HA-side
+  integration/card rather than a native shared host publisher. The HA client owns
+  HA projections/presentation; #319 still requires explicit entity/dashboard/
+  automation migration and reversible noncompeting cutover.
 * The `control-authorization` component (`docs/control-authorization.md`) was designed
   for a "future verified adapter" that never existed. In this design it becomes the
   real authorization layer (§5.6).
@@ -128,7 +130,7 @@ Two side effects are worth stating plainly:
  │  ┌─────────────────────┐  named pipe    │        │  ┌───────────────┐            │
  │  │  Bridge Host (C#)   │◄──────────────┐│        │  │ Bridge Host   │            │
  │  │  daemon rewrite     │               ││        │  │ (C#, headless)│            │
- │  │  + connectors (HA)  │   ┌──────────┐││        │  └──────┬────────┘            │
+ │  │  + compat. HA      │   ┌──────────┐││        │  └──────┬────────┘            │
  │  └──────┬──────────────┘   │ WinUI 3  │││        └─────────┼─────────────────────┘
  │         │ secure channel   │   app    ├┘│                  │
  │         │ (Noise)          │ tray,    │ │                  │
@@ -162,7 +164,8 @@ Two side effects are worth stating plainly:
 | **Relay** (ASP.NET Core) | Cloud, run by the project; self-host container available | Account sign-in, signed device directory, opaque frame forwarding, push gateway. Serves no app code. Holds no keys capable of reading content |
 | **PWA** | Phone/browser, served from GitHub Pages, never from the relay (§8) | Session list/cards, answer, reply, launch, Web Push |
 | **MCP server** (Node, existing) | Launched by MCP clients | Re-targeted from HA REST to the **local host pipe** with a scoped agent token. Tool names stay, with an alias for `ask_via_home_assistant` |
-| **HA connector** (in host, optional) | Host plug-in | **During the transition: wire-compatible** with today's per-machine and per-session MQTT entities and inputs (G9), so the existing dashboard keeps working for migrated machines. Also sends actionable phone notifications and receives taps. **Never** publishes the dashboard, Lovelace resources or the publication policy (G7). After P7 it can shrink to a slim status + notifications set |
+| **HA connector** (in host, compatibility) | Host plug-in | **During the transition: wire-compatible** per-machine/per-session MQTT entities and inputs (G9), notifications and taps. Never publishes shared resources (G7). Retained until verified replacement/rollback; gated retirement is #389 |
+| **HA integration and card** (separate repository) | HA backend and HA-authenticated frontend | Target: paired/revocable generic Bridge client; HA owns entities, lifecycle and presentation. Bridge owns execution/authorization. No Bridge secrets in the browser or permanent HA credentials in hosts. [Delivery repository](https://github.com/danswett/agent-bridge-home-assistant), upstream prerequisites #388 |
 
 ### 3.2 Why a separate host process and not "the app is the daemon"
 
@@ -833,8 +836,8 @@ already gives us the per-agent table design):
 | `Host.Maintenance` | `daemon-maintenance.ps1`, `bridge-update.ps1` | Host self-update on macOS. On Windows the app owns updates (§7.3) |
 | `Host.DevBox` | `bridge-devbox.ps1`, keep-awake | Unchanged behavior, scheduled inside the host |
 | `Host.Protocol` (shared library) | new | Resources, events, commands, envelope, Noise, blobs. Shared by host, app and relay (and compiled to TS for the PWA through generated schemas) |
-| `Host.Connectors.HomeAssistant` | `decision-mqtt.ps1` (subset), `daemon-decision-notify.ps1` | Optional: status sensors, actionable notifications, tap listener. No dashboard |
-| **Deleted, not ported** | `bridge-frontend-cards.ps1`, dashboard generation in `decision-ha-websocket.ps1`, publication policy/fencing, entity-registry pinning, Lovelace resource management, `config-refresh` | No shared renderer exists any more |
+| `Host.Connectors.HomeAssistant` | `decision-mqtt.ps1` (subset), `daemon-decision-notify.ps1` | Compatibility implementation until verified HA-side replacement/migration; retirement gated by #389 |
+| **HA presentation moved out of host** | `bridge-frontend-cards.ps1`, dashboard generation in `decision-ha-websocket.ps1`, publication policy/fencing, entity-registry pinning, Lovelace resource management, `config-refresh` | Separate HA integration/card owns target presentation. Retain legacy fixtures and failure cases; do not assume old MQTT entities are adopted automatically. #318 superseded; native PRs held (#387) |
 
 ### 6.2 Process model on Windows (the console question)
 
@@ -1004,8 +1007,9 @@ deltas for code-only updates applied and restarted in under 13 s.
 3. Workspaces: approved roots, and the `isolate` setting with its worktree limit.
 4. Sign in with GitHub (device flow), create or join an account, pair (§5.4).
    Skippable for **local-only** use.
-5. Optional connectors: Home Assistant (URL + token, then status entities and phone
-   notifications).
+5. Optional Home Assistant: during compatibility, the existing connector uses a
+   URL + token. Target setup is pairing the separate HA integration as a Bridge
+   client; it remains unavailable until #388 and HA delivery gates pass.
 6. Start the host. Show a live health check (the `agent-ha-bridge status` content in
    the UI).
 
@@ -1019,8 +1023,9 @@ deltas for code-only updates applied and restarted in under 13 s.
 * If HA was configured: point the HA connector at it in wire-compatible mode (G9), so
   this machine's sessions stay on the existing dashboard and phone flow. Migration
   **never** touches the dashboard, Lovelace resources or publication policy (G7).
-  Retiring the dashboard is a separate, explicit P7 operator action on the
-  configured writer.
+  Replacing legacy entities/dashboard/automation references and retiring the
+  writer is a separate, verified P7 cutover/rollback under #319, not dashboard
+  retirement or automatic registry adoption.
 * Verify before finishing: a test question is answered from the HA card and from the
   app, and a reply is delivered. If either fails, roll back automatically (G8).
 
@@ -1116,7 +1121,7 @@ an HA constraint, 🔁 = reimplemented differently.
 | Agent driving other sessions (MCP tools) | 🔁 | — | MCP → local pipe with agent token |
 | Pairing | 🔁 | 🔁 | Code/QR on an existing device. No HA helper |
 | Dev Box keep-awake | ✅ | — | |
-| HA automations on bridge state | — | — | Optional HA connector keeps a slim entity set |
+| HA automations on bridge state | — | — | Optional HA integration owns concise automation entities; existing connector remains until verified replacement/migration |
 
 ---
 
@@ -1133,7 +1138,7 @@ Each phase ends shippable, with the PowerShell bridge still able to run until P7
 | **P4 Relay + fleet** | Relay service (accounts, roster, frames, rate limits, metrics), pairing, the transport ladder, multi-machine app view, transfers, signed commands, authorization engine, agent principals, MCP retarget, **observability (§5.10): `ops` API, Operator and Connection pages, synthetic probes** | Home PC, VM and Dev Box all visible and drivable from each other, with the relay demonstrably blind (inspected). The Operator page shows live relay health, and the label-allowlist and log-hygiene tests pass |
 | **P5 macOS** | Host on macOS (tmux delivery, LaunchAgent, Secure Enclave/Keychain) and the **SwiftUI app** at full parity with the Windows app (all §7.1 pages, menu bar, notifications with typed answers, install/manage/update, migration). Linux host (systemd, tmux) | A Mac goes from download to a working session in under 5 minutes, and runs without any Windows machine. Mac sessions at parity from either app |
 | **P6 PWA + push** | PWA, passkey pairing, Web Push gateway | Answer and reply from an iPhone and an Android phone with the desktop off |
-| **P7 Retire the legacy daemon** | Migrate the publication writer through the native HA publisher's explicit handover (#317), retaining the optional HA dashboard and controls without an old daemon. Retire the fleet secret. Archive `agent-ha-bridge` with a pointer, public docs, privacy policy, relay status page | No standalone feature requires HA; users who keep HA need no legacy daemon. Writer cutover and rollback pass on disposable HA before any live migration |
+| **P7 Retire the legacy daemon** | Migrate the writer to the HA-side integration/card through verified cutover/rollback (#317/#319), retaining optional HA without an old daemon. Retire the fleet secret. Archive `agent-ha-bridge` with a pointer, public docs, privacy policy, relay status page | No standalone feature requires HA; users who keep HA need no legacy daemon. Replacement, entity/dashboard/automation migration and rollback pass on disposable HA before live migration |
 | **P8 Native phone apps** (later) | iOS from the shared SwiftUI package; Android (Kotlin) on `Host.Protocol`; APNs/FCM | Store-published |
 
 Rough size: P0 2–3 weeks; P1 4–6; P2 6–8; P3 3–4; P4 6–8; P5 2–3; P6 3–4; P7 2. The
@@ -1157,7 +1162,7 @@ The first goal is parity with agent-ha-bridge, then migrating machines. New feat
 |---|---|---|
 | **0 Parity audit** | `docs/parity.md`: every agent-ha-bridge feature, test suite and §6.3 invariant mapped to the new product with evidence (a test or a recorded live test), plus a migration readiness checklist. Each gap becomes a `parity` issue | Every row has evidence or an issue |
 | **1 Close host gaps** | Worktree reclaimer; blob store (large attachments are parity, because phone photos exceed the 256 KiB in-channel limit), then session transfer; Claude and Codex live tests; the gaps found in Stage 0 | One PR each, CI and Codex review, a live test on the VM and the iPhone |
-| **1b Full HA connector** | **Decided: full.** A migrated machine stays visible and drivable on the existing HA dashboard. The host speaks agent-ha-bridge's per-machine entity contract exactly. Stages 1-7 handle status and commands; #317 adds native shared publication so the legacy writer can also migrate without retiring HA | Contract fixtures from agent-ha-bridge's source; a disposable HA and Mosquitto, never the live one; writer handover and rollback separately verified |
+| **1b Full HA connector** | **Built compatibility path.** A migrated machine stays visible and drivable through the exact per-machine entity contract, stages 1-7. The approved successor is the separate HA integration/card (#317), not native shared host publication (#318 superseded) | Retain legacy contract fixtures and disposable checks. Replacement and explicit writer cutover/rollback are separate gates; never test writes on live HA |
 | **2 WinUI slice 2** | Remote machines through the relay, Launch page, hook registration, migration from agent-ha-bridge and rollback, then signing | Hyperloop on the VM |
 | **3 VM rehearsal** | Install agent-ha-bridge on the VM, migrate to the app, run the scripted parity checklist, roll back and confirm the HA bridge is unchanged, restore a snapshot and repeat | A clean pass of the whole checklist in both directions |
 | **4 Real machines** | DEV-VM1 first: read-only shadow comparison with the PS daemon until a **coverage gate** passes (decided 2026-10-29, replacing a fixed week), then a cutover and a soak. Then the laptop, the Dev Box and the Mac. DSWETT-HOME (the writer) last | Coverage gate: at least 100 questions with the 95% upper bound on the mismatch rate ≤ 3% (rule of three), 30 sessions, 500 status transitions, 50 background starts and finishes, 5 compactions, 100 resume snapshots, 50 usage readings, one restart seen, at least 24 h of wall clock, no unexplained mismatch in the last 24 h. No missed answers, rollback available throughout |
