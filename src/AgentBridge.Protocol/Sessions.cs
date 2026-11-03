@@ -531,7 +531,15 @@ public sealed record AnswerRequest
     public string? Text { get; init; }
 }
 
-public sealed record AnswerResult(AnswerOutcome Outcome, string? Reason = null);
+public sealed record AnswerResult(AnswerOutcome Outcome, string? Reason = null, AnswerStage? Stage = null);
+
+// How far an unconfirmed answer is known to have got (#467), so a client can say which. Typed
+// into the prompt and nothing recorded since: inserted, which may mean it was never submitted
+// (an Enter the CLI took as part of the words). The session recorded an answer to that very
+// question, which is not, or not yet, the one typed: committed. Accepted is delivered, never a
+// stage. A stage a client does not know reads as inserted, the one that claims least.
+[UnknownAs(Inserted)]
+public enum AnswerStage { Inserted, Committed }
 
 // session.reply: a prompt for the session, typed into its own input as if at the machine.
 // Request is the client's UUID for this reply, as for an answer. Attachments name files the

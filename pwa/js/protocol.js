@@ -240,11 +240,16 @@ export function readHello(raw) {
   };
 }
 
-// session.answer's and session.reply's result: { outcome, reason }. Anything unreadable is
-// unconfirmed, since the host may have typed it.
+// session.answer's and session.reply's result: { outcome, reason, stage }. Anything unreadable
+// is unconfirmed, since the host may have typed it. stage, on an unconfirmed answer, is how far
+// it is known to have got (#467): 'inserted' (typed, nothing recorded) or 'committed' (the
+// session recorded another answer); one this app does not know reads as 'inserted'.
+export const AnswerStages = Object.freeze(['inserted', 'committed']);
 export function readAnswerResult(raw) {
   const r = obj(raw) ?? {};
-  return { outcome: readOutcome(r.outcome), reason: str(r.reason) };
+  const outcome = readOutcome(r.outcome);
+  const stage = outcome === 'unconfirmed' && r.stage != null ? tolerant(AnswerStages, 'inserted')(r.stage) : null;
+  return { outcome, reason: str(r.reason), stage };
 }
 
 // attachment.start's and attachment.chunk's result: { received, complete }. A count that is

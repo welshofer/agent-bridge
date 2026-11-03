@@ -43,6 +43,10 @@ public sealed class AnswerOptions
 
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(250);
 
+    // How long typed words are given to show on a Copilot session's screen before their Enter
+    // goes anyway (#467).
+    public TimeSpan WordsWait { get; init; } = TimeSpan.FromSeconds(2);
+
     // How long a request's outcome is returned again for a resend. The contract says at
     // least 10 minutes.
     public TimeSpan RememberFor { get; init; } = TimeSpan.FromMinutes(15);
@@ -90,6 +94,9 @@ public sealed class AnswerService : ISessionAnswerer
     readonly DeliveryGate gate;
     readonly OutcomeMemory<AnswerResult> requests;
     readonly AttemptLedger ledger;
+    // How to read an unconfirmed request's record again, by request (Recheck), and since when:
+    // kept as long as the request's outcome is, and no longer.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (Func<AnswerResult?> Read, DateTimeOffset At)> rechecks = new();
 
     // gate: the one the host's ReplyService shares, so an answer and a reply never type into
     // one session at once; a service of its own when none is given (tests).
@@ -119,7 +126,30 @@ public sealed class AnswerService : ISessionAnswerer
             return Task.FromResult(Refused("request must be a UUID"));
         }
         return requests.Once(key, () => DeliverAsync(request, key), result =>
-            log($"answer {key.ToString()[..8]} to {Short(request.Id)}: {result.Outcome.ToString().ToLowerInvariant()}{(result.Reason is null ? "" : $" ({result.Reason})")}"));
+            log($"answer {key.ToString()[..8]} to {Short(request.Id)}: {result.Outcome.ToString().ToLowerInvariant()}{(result.Reason is null ? "" : $" ({result.Reason})")}"),
+            Recheck(key));
+    }
+
+    // A resend of a request already settled unconfirmed: what the session has recorded since,
+    // read without typing anything, for the same question's own call. So an answer the person
+    // submitted at the machine, or the session recorded late, comes back delivered, and one it
+    // recorded differently, committed; nothing is ever typed twice, and a newer question is
+    // never touched. Null for anything else, which gets its first outcome again.
+    Func<AnswerResult, AnswerResult?> Recheck(Guid key) => first =>
+    {
+        if (first.Outcome != AnswerOutcome.Unconfirmed || !rechecks.TryGetValue(key, out var entry)) { return null; }
+        AnswerResult? later;
+        try { later = entry.Read(); }
+        catch (Exception) { return null; }
+        if (later?.Outcome == AnswerOutcome.Delivered) { rechecks.TryRemove(key, out _); }
+        return later is null || later == first ? null : later;
+    };
+
+    void Recheckable(AnswerRequest request, Func<AnswerResult?> read)
+    {
+        var now = options.Time.GetUtcNow();
+        foreach (var (old, _) in rechecks.Where(r => now - r.Value.At > options.RememberFor).ToList()) { rechecks.TryRemove(old, out _); }
+        rechecks[Guid.Parse(request.Request)] = (read, now);
     }
 
     async Task<AnswerResult> DeliverAsync(AnswerRequest request, Guid key)
@@ -212,14 +242,91 @@ public sealed class AnswerService : ISessionAnswerer
             (plan, from) = (planned, call.ScannedTo);
 
             if (ledger.Claim(attempt) is { } claimed) { return Refused(claimed); }
-            typed = await TypeAsync(pid, plan.Keys);
+            typed = await TypeWordsApartAsync(session.Id, pid, plan.Keys);
         }
         finally { gate.DoneTyping(); }
 
         log($"typed into {Short(session.Id)} (pid {pid}): {plan.Keys.Describe()} -> {typed.Status} {typed.Detail}");
         if (Settle(typed, attempt) is { } settled) { return settled; }
-        try { return await ConfirmAsync(transcript, question.Id, from, plan); }
-        catch (Exception e) { return Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        AnswerResult result;
+        try { result = await ConfirmAsync(transcript, question.Id, from, plan); }
+        catch (Exception e) { result = Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        // Unconfirmed is not the end of it: the person may submit it at the machine, or the
+        // session record it late. A resend of this request then reads the record again, for this
+        // question's own call only, and types nothing (Recheck).
+        if (result.Outcome == AnswerOutcome.Unconfirmed)
+        {
+            Recheckable(request, () => LateCopilot(transcript, question.Id, from, plan));
+        }
+        return result;
+    }
+
+    // The Copilot plan as typed (#467). Words with an Enter after them are typed on their own,
+    // and the Enter goes only once the session's screen shows them, which proves the CLI has
+    // taken them in as input of their own. An Enter that reaches it together with them is part
+    // of one paste, and Copilot's form took it as a new line in a text field: the answer was
+    // typed but never submitted, and nothing said so. A screen that cannot be read, or that does
+    // not show the words within WordsWait, gets the Enter after the reply's pause, as before;
+    // the transcript still decides what the answer came to, and no Enter is ever pressed twice.
+    async Task<InjectionResult> TypeWordsApartAsync(string sessionId, int pid, KeyPlan plan)
+    {
+        var pending = new List<KeySend>();
+        var typedAny = false;
+        foreach (var send in plan.Sends)
+        {
+            if (!send.Enter || !CopilotPlanner.HasWords(send.Text)) { pending.Add(send); continue; }
+            var tail = WordsOnScreen.Tail(send.Text);
+            var before = await CountOnScreenAsync(pid, tail);
+            pending.Add(send with { Enter = false, EnterDelayMs = 0, PauseAfterMs = 0 });
+            var words = await TypeAsync(pid, new KeyPlan(pending));
+            if (words.Status != InjectionStatus.Typed) { return AfterPart(words, typedAny); }
+            typedAny = true;
+            pending = [];
+            if (before is { } shown && !await AwaitOnScreenAsync(pid, tail, shown))
+            {
+                log($"the words typed into {Short(sessionId)} (pid {pid}) did not show on its screen within {options.WordsWait.TotalSeconds:0.#} s; Enter goes after the usual pause");
+            }
+            pending.Add(new KeySend("", true, send.EnterDelayMs, send.PauseAfterMs));
+        }
+        if (pending.Count == 0) { return new InjectionResult(InjectionStatus.Typed, "ok"); }
+        var rest = await TypeAsync(pid, new KeyPlan(pending));
+        return AfterPart(rest, typedAny);
+    }
+
+    // Nothing typed by a later part of a plan whose earlier part went is not nothing typed.
+    static InjectionResult AfterPart(InjectionResult result, bool typedAny) =>
+        typedAny && result.Status == InjectionStatus.NothingTyped
+            ? new InjectionResult(InjectionStatus.Interrupted, $"{result.Detail}, after part of the answer was typed")
+            : result;
+
+    // How often the words' end shows on the session's screen, or null when it cannot be read.
+    async Task<int?> CountOnScreenAsync(int pid, string tail)
+    {
+        try { return (await injector.ReadScreenAsync(pid)).Rows is { } rows ? WordsOnScreen.Count(rows, tail) : null; }
+        catch (Exception) { return null; }
+    }
+
+    // Whether the words' end shows once more than it did before they were typed, within WordsWait.
+    async Task<bool> AwaitOnScreenAsync(int pid, string tail, int before)
+    {
+        var started = options.Time.GetTimestamp();
+        while (true)
+        {
+            if (await CountOnScreenAsync(pid, tail) is { } now && now > before) { return true; }
+            if (options.Time.GetElapsedTime(started) >= options.WordsWait) { return false; }
+            await Task.Delay(options.PollInterval, options.Time);
+        }
+    }
+
+    // A Copilot answer reported unconfirmed, read again: delivered once its call records the
+    // answer typed and completes; committed if it records another; null while nothing new.
+    static AnswerResult? LateCopilot(string transcript, string toolCallId, long from, CopilotPlan plan)
+    {
+        var state = CopilotTranscript.Since(transcript, toolCallId, from);
+        if (state.Answer is not { } record) { return null; }
+        if (!record.Completed) { return null; }
+        var (matched, reason) = CopilotVerifier.Check(plan, record);
+        return matched ? new AnswerResult(AnswerOutcome.Delivered) : Unconfirmed($"{reason}; check at the machine", AnswerStage.Committed);
     }
 
     // Watches the transcript, from where it stood before the keys went, for the answer to
@@ -244,13 +351,13 @@ public sealed class AnswerService : ISessionAnswerer
                 if (!wait)
                 {
                     var (matched, reason) = CopilotVerifier.Check(plan, record);
-                    return matched ? new AnswerResult(AnswerOutcome.Delivered) : Unconfirmed($"{reason}; check at the machine");
+                    return matched ? new AnswerResult(AnswerOutcome.Delivered) : Unconfirmed($"{reason}; check at the machine", AnswerStage.Committed);
                 }
             }
             else if (state.SessionEnded) { return Unconfirmed("the session ended before it recorded an answer; check at the machine"); }
             else if (elapsed >= options.ConfirmTimeout)
             {
-                return Unconfirmed($"the session did not record an answer within {options.ConfirmTimeout.TotalSeconds:0} seconds; check at the machine");
+                return Unconfirmed(NotRecorded);
             }
             await Task.Delay(options.PollInterval, options.Time);
         }
@@ -344,12 +451,12 @@ public sealed class AnswerService : ISessionAnswerer
                     await Task.Delay(options.PollInterval, options.Time);
                     continue;
                 }
-                return Unconfirmed($"Copilot recorded the request as {(kind.Length == 0 ? "answered" : kind)}{(result.Feedback ? " with a message" : "")}, not {(approve ? "approved" : "denied")}; check at the machine");
+                return Unconfirmed($"Copilot recorded the request as {(kind.Length == 0 ? "answered" : kind)}{(result.Feedback ? " with a message" : "")}, not {(approve ? "approved" : "denied")}; check at the machine", AnswerStage.Committed);
             }
             if (result.SessionEnded) { return Unconfirmed("the session ended before it recorded an answer; check at the machine"); }
             if (options.Time.GetElapsedTime(started) >= options.ConfirmTimeout)
             {
-                return Unconfirmed($"the session did not record an answer within {options.ConfirmTimeout.TotalSeconds:0} seconds; check at the machine");
+                return Unconfirmed(NotRecorded);
             }
             await Task.Delay(options.PollInterval, options.Time);
         }
@@ -396,8 +503,22 @@ public sealed class AnswerService : ISessionAnswerer
 
         log($"typed into {Short(session.Id)} (pid {pid}): {plan.Keys.Describe()} -> {typed.Status} {typed.Detail}");
         if (Settle(typed, attempt) is { } settled) { return settled; }
-        try { return await ConfirmClaudeAsync(session.Id, pid, transcript, question.Id, from, plan); }
-        catch (Exception e) { return Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        AnswerResult result;
+        try { result = await ConfirmClaudeAsync(session.Id, pid, transcript, question.Id, from, plan); }
+        catch (Exception e) { result = Unconfirmed($"the answer was typed but could not be checked ({e.Message}); check at the machine"); }
+        if (result.Outcome == AnswerOutcome.Unconfirmed)
+        {
+            Recheckable(request, () => LateClaude(transcript, question.Id, from, plan));
+        }
+        return result;
+    }
+
+    // A Claude answer reported unconfirmed, read again, as LateCopilot.
+    static AnswerResult? LateClaude(string transcript, string toolUseId, long from, ClaudePlan plan)
+    {
+        if (ClaudeTranscript.Since(transcript, toolUseId, from).Answer is not { } record) { return null; }
+        var (matched, reason) = ClaudeVerifier.Check(plan, record);
+        return matched ? new AnswerResult(AnswerOutcome.Delivered) : Unconfirmed($"{reason}; check at the machine", AnswerStage.Committed);
     }
 
     // Watches the transcript for the call's tool_result. Claude can end on a review screen
@@ -415,12 +536,12 @@ public sealed class AnswerService : ISessionAnswerer
             if (state.Answer is { } record)
             {
                 var (matched, reason) = ClaudeVerifier.Check(plan, record);
-                return matched ? new AnswerResult(AnswerOutcome.Delivered) : Unconfirmed($"{reason}; check at the machine");
+                return matched ? new AnswerResult(AnswerOutcome.Delivered) : Unconfirmed($"{reason}; check at the machine", AnswerStage.Committed);
             }
             if (state.Interrupted) { return Unconfirmed("the question was interrupted at the machine before Claude recorded an answer; check at the machine"); }
             if (elapsed >= options.ConfirmTimeout)
             {
-                return Unconfirmed($"the session did not record an answer within {options.ConfirmTimeout.TotalSeconds:0} seconds; check at the machine");
+                return Unconfirmed(NotRecorded);
             }
             if (!reviewed && elapsed >= options.ClaudeReviewAfter)
             {
@@ -531,10 +652,17 @@ public sealed class AnswerService : ISessionAnswerer
 
     static string Short(string id) => id.Length > 8 ? id[..8] : id;
 
+    // Typed, and nothing recorded: the keys reached the prompt, but whether they were submitted
+    // is not known. The owner's form answer in #467 was exactly that, its last Enter taken as a
+    // new line in the words.
+    string NotRecorded => $"the answer was typed into the prompt, but the session did not record an answer within {options.ConfirmTimeout.TotalSeconds:0} seconds, so it may not have been submitted; check at the machine";
+
     static AnswerResult Refused(string reason) => new(AnswerOutcome.Refused, reason);
     static AnswerResult Stale(string reason) => new(AnswerOutcome.Stale, reason);
     static AnswerResult Busy() => new(AnswerOutcome.Busy, "another answer or reply to this session is being delivered");
-    static AnswerResult Unconfirmed(string reason) => new(AnswerOutcome.Unconfirmed, reason);
+    // Every unconfirmed answer was typed, at least in part; it is committed only once the session
+    // has recorded something for that very question.
+    static AnswerResult Unconfirmed(string reason, AnswerStage stage = AnswerStage.Inserted) => new(AnswerOutcome.Unconfirmed, reason, stage);
 }
 
 // macOS and Linux, until delivery through tmux exists: hello never offers sessions.answer,

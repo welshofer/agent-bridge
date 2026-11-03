@@ -329,6 +329,144 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         Assert.Single(injector.Plans);
     }
 
+    // ---- a form's words and their Enter (#467) ----
+
+    const string Feedback = "Very close. The middle bar does not connect all the way";
+
+    // The question the owner's answer went to, in small: an option list, then optional text.
+    static string AskForm(string id, int s) => Copilot.ToolStart(id, "ask_user", new
+    {
+        message = "Approve the mark?",
+        requestedSchema = new
+        {
+            properties = new { pick = new { type = "string", @enum = new[] { "a", "b", "c" } }, feedback = new { type = "string", title = "Feedback (optional)" } },
+            required = new[] { "pick" },
+        },
+    }, s);
+
+    // q1 answered and done, then the form asked as q2.
+    async Task AskFormAsync()
+    {
+        Fixture.Append(events, Recorded("q1", new { pick = "a" }), Copilot.ToolDone("q1", second++), AskForm("q2", second++));
+        await source.RefreshAsync();
+    }
+
+    static readonly object FormAnswer = new { pick = "b", feedback = Feedback };
+
+    static async Task<JsonElement> AnswerResultAsync(SecureChannel ch, object fields, string request, string question = "q2")
+    {
+        var response = await ch.RequestAsync(Ops.SessionAnswer, new { id = Id, question, request, fields });
+        Assert.True(response.GetProperty("ok").GetBoolean(), response.GetRawText());
+        return response.GetProperty("result");
+    }
+
+    static string? Stage(JsonElement result) => result.TryGetProperty("stage", out var s) ? s.GetString() : null;
+
+    // The CLI's screen: the form, and the words once it has drawn them in its text field.
+    static List<string> FormScreen(bool words) => ["Approve the mark?", "  ❯ b", "╭──────────────╮", words ? $"│ {Feedback} │" : "│              │", "╰──────────────╯"];
+
+    static bool HasEnterOnly(KeyPlan plan) => plan.Sends is [{ Text: "", Enter: true }];
+
+    [Fact]
+    public async Task A_forms_words_the_CLI_is_slow_to_draw_get_their_Enter_only_once_they_show_on_its_screen()
+    {
+        await AskFormAsync();
+        var drawAt = DateTime.MaxValue;
+        injector.Shows = Feedback;
+        injector.Screen = () => FormScreen(DateTime.UtcNow >= drawAt);
+        injector.OnInject = () =>
+        {
+            var plan = injector.Plans[^1].Plan;
+            // A busy CLI takes the words in, and draws them, well after they were typed.
+            if (plan.Sends.Any(s => s.Text == Feedback)) { drawAt = DateTime.UtcNow.AddMilliseconds(700); }
+            if (HasEnterOnly(plan)) { Fixture.Append(events, Recorded("q2", FormAnswer)); }
+        };
+        var ch = await OpenAsync();
+
+        var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
+
+        Assert.Equal("delivered", result.GetProperty("outcome").GetString());
+        Assert.Equal(2, injector.Plans.Count);
+        // The option list as before, then the words with no Enter of their own.
+        Assert.Equal((Feedback, false), (injector.Plans[0].Plan.Sends[^1].Text, injector.Plans[0].Plan.Sends[^1].Enter));
+        Assert.True(injector.Plans[0].Plan.Sends[0].Enter);
+        // Their Enter alone, and only once the screen showed them.
+        Assert.True(HasEnterOnly(injector.Plans[1].Plan));
+        Assert.True(injector.At[1] >= injector.SeenAt, $"Enter at {injector.At[1]:O}, words seen at {injector.SeenAt:O}");
+    }
+
+    [Fact]
+    public async Task An_answer_typed_into_the_prompt_that_the_session_never_records_is_inserted_not_delivered_with_one_Enter_and_no_more()
+    {
+        // The words show, their Enter goes, and the CLI keeps the form on screen: it took the
+        // Enter as a new line, as the owner's did.
+        await AskFormAsync();
+        var typed = false;
+        injector.Screen = () => FormScreen(typed);
+        injector.OnInject = () => typed = true;
+        var ch = await OpenAsync();
+
+        var result = await AnswerResultAsync(ch, FormAnswer, Guid.NewGuid().ToString());
+
+        Assert.Equal(("unconfirmed", "inserted"), (result.GetProperty("outcome").GetString(), Stage(result)));
+        Assert.Contains("may not have been submitted", result.GetProperty("reason").GetString());
+        Assert.Equal(2, injector.Plans.Count);
+        Assert.Equal(2, injector.Plans.Sum(p => p.Plan.Sends.Count(s => s.Enter)));
+    }
+
+    [Fact]
+    public async Task An_answer_recorded_after_the_timeout_comes_back_delivered_to_a_resend_after_a_reconnect_without_typing_again()
+    {
+        await AskFormAsync();
+        var late = new TaskCompletionSource();
+        injector.OnInject = () =>
+        {
+            if (!HasEnterOnly(injector.Plans[^1].Plan)) { return; }
+            // Submitted at the machine after the host stopped watching, its Enter a new line in
+            // the words, as the owner's was.
+            _ = Task.Delay(TimeSpan.FromSeconds(4)).ContinueWith(_ =>
+            {
+                Fixture.Append(events, Recorded("q2", new { pick = "b", feedback = Feedback + "\n" }), Copilot.ToolDone("q2", second++));
+                late.SetResult();
+            }, TaskScheduler.Default);
+        };
+        var ch = await OpenAsync();
+        var request = Guid.NewGuid().ToString();
+
+        var first = await AnswerResultAsync(ch, FormAnswer, request);
+        Assert.Equal(("unconfirmed", "inserted"), (first.GetProperty("outcome").GetString(), Stage(first)));
+        var typed = injector.Plans.Count;
+        // Not yet recorded: the same answer again.
+        Assert.Equal("unconfirmed", (await AnswerResultAsync(ch, FormAnswer, request)).GetProperty("outcome").GetString());
+
+        await late.Task.WaitAsync(Patience);
+        var again = await AnswerResultAsync(await OpenAsync(), FormAnswer, request);
+
+        Assert.Equal("delivered", again.GetProperty("outcome").GetString());
+        Assert.Null(Stage(again));
+        Assert.Equal(typed, injector.Plans.Count);
+    }
+
+    [Fact]
+    public async Task A_late_record_of_another_answer_is_committed_and_a_resend_never_answers_a_newer_question()
+    {
+        await AskFormAsync();
+        var ch = await OpenAsync();
+        var request = Guid.NewGuid().ToString();
+
+        Assert.Equal("inserted", Stage(await AnswerResultAsync(ch, FormAnswer, request)));
+        var typed = injector.Plans.Count;
+        // Answered differently at the machine, then the session asks something new.
+        Fixture.Append(events, Recorded("q2", new { pick = "c" }), Copilot.ToolDone("q2", second++), Ask("q3", second++));
+        await source.RefreshAsync();
+
+        var again = await AnswerResultAsync(await OpenAsync(), FormAnswer, request);
+
+        Assert.Equal(("unconfirmed", "committed"), (again.GetProperty("outcome").GetString(), Stage(again)));
+        Assert.Contains("different answer", again.GetProperty("reason").GetString());
+        Assert.Equal(typed, injector.Plans.Count);
+    }
+
     [Fact]
     public async Task While_agent_ha_bridge_runs_an_answer_is_refused_with_its_reason_and_nothing_is_typed()
     {
@@ -400,13 +538,26 @@ public sealed class AnswerFlowTests : IAsyncLifetime
         public Action? OnInject;
         public Task Gate = Task.CompletedTask;
         public InjectionResult Result = new(InjectionStatus.Typed, "ok");
+        // The session's screen as the CLI draws it, or null for a host that cannot read it.
+        public Func<IReadOnlyList<string>?> Screen = () => null;
+        // When each plan went, and when the screen was first seen showing what Shows names.
+        public readonly List<DateTime> At = [];
+        public string? Shows;
+        public DateTime? SeenAt;
 
         public async Task<InjectionResult> InjectAsync(int processId, KeyPlan plan, CancellationToken cancellationToken = default)
         {
-            lock (Plans) { Plans.Add((processId, plan)); }
+            lock (Plans) { Plans.Add((processId, plan)); At.Add(DateTime.UtcNow); }
             await Gate;
             if (Result.Status == InjectionStatus.Typed) { OnInject?.Invoke(); }
             return Result;
+        }
+
+        public Task<ConsoleScreen> ReadScreenAsync(int processId, CancellationToken cancellationToken = default)
+        {
+            var rows = Screen();
+            if (rows is not null && Shows is not null && SeenAt is null && string.Concat(rows).Contains(Shows, StringComparison.Ordinal)) { SeenAt = DateTime.UtcNow; }
+            return Task.FromResult(new ConsoleScreen(rows, rows is null ? "this host cannot read the session's screen" : null));
         }
     }
 }

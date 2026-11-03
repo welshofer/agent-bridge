@@ -42,7 +42,7 @@ live prompts. Every send is one attach-write-detach: a burst of characters, then
 pause, Enter as a keystroke of its own (a burst is a paste, and Enter inside it would not
 submit). Arrows are the VT sequences `ESC [ A` / `ESC [ B` typed as characters.
 
-* **Free text:** the words, 300 ms, Enter.
+* **Free text:** the words, then Enter 300 ms later, once they show on screen (as for a form's text field, below).
 * **A form,** field by field in schema order, each committed with its own Enter (120 ms
   after its keys, 240 ms before the next field):
   * choice and boolean: Up × (N−1) to reach the top row wherever the caret was left (Up
@@ -53,11 +53,18 @@ submit). Arrows are the VT sequences `ESC [ A` / `ESC [ B` typed as characters.
     answer. An empty answer only where `minItems` allows it. That Up stops at the first
     row of a checkbox list, as it does in a single-choice list, is assumed rather than
     seen live: check it on the test VM.
-  * text and number: the words (a number as its JSON text). An optional text field left
+  * text and number: the words (a number as its JSON text), then, 300 ms after them and only
+    once the session's screen shows them, Enter as a send of its own (#467). Typed 120 ms
+    before their Enter, as option lists are, the words and the Enter reached a busy CLI as
+    one paste, and Copilot 1.0.105's form took the Enter as a new line in the text field:
+    the answer sat typed but never submitted. Showing on screen proves the CLI has taken the
+    words in as input of their own. A screen that cannot be read, or does not show them
+    within 2 s, gets the Enter after the 300 ms anyway; the transcript still decides the
+    outcome. An optional text field left
     out is skipped with Enter; an option list cannot be left out, since Enter commits
     whatever its caret is on.
 * **Other** (a lone option list): Up × (N−1), Down × N as one burst with no Enter, 400 ms
-  for Other to hand over the input, then the words, 300 ms, Enter (agent-ha-bridge #240:
+  for Other to hand over the input, then the words, and Enter 300 ms later once they show on screen (agent-ha-bridge #240:
   Down on the last option opens Other at once, and an empty Enter returns to the last
   option).
 
@@ -245,6 +252,15 @@ In order, for every answer:
    rendering trims, renders `a=x, b=y` (equally `a="x, b=y"`), and cannot tell options
    `x`, `x ` and `pick=x` apart. A different record, an error, a skip, the session
    ending, or nothing is `unconfirmed` with the reason. Claude and Codex as above.
+   Every `unconfirmed` answer says its `stage`: `inserted` when nothing was recorded for the
+   call (the keys reached the prompt, but it may not have been submitted), `committed` when
+   something else was (#467).
+9. A repeat of a request settled `unconfirmed` (a client's resend after a reconnect) reads
+   the same call's record again from the same point, and types nothing. An answer recorded
+   since, the one typed (submitted at the machine, or recorded late), makes the request
+   `delivered` from then on; another makes it `committed`. Only that call is read, so a newer
+   question is never answered, and nothing is ever typed twice. Copilot and Claude; Codex
+   records nothing to read.
 
 ## agent-ha-bridge (design G5)
 

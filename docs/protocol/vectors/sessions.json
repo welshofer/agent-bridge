@@ -4991,6 +4991,22 @@
           }
         },
         {
+          "name": "typed-but-not-recorded",
+          "json": {
+            "outcome": "unconfirmed",
+            "reason": "the answer was typed into the prompt, but the session did not record an answer within 15 seconds, so it may not have been submitted; check at the machine",
+            "stage": "inserted"
+          }
+        },
+        {
+          "name": "recorded-differently",
+          "json": {
+            "outcome": "unconfirmed",
+            "reason": "the session recorded a different answer for \"spike\"; check at the machine",
+            "stage": "committed"
+          }
+        },
+        {
           "name": "an-unknown-outcome-reads-as-unconfirmed",
           "json": {
             "outcome": "queued",
@@ -4999,6 +5015,19 @@
           "reads": {
             "outcome": "unconfirmed",
             "reason": "later"
+          }
+        },
+        {
+          "name": "an-unknown-stage-reads-as-inserted",
+          "json": {
+            "outcome": "unconfirmed",
+            "reason": "later",
+            "stage": "acknowledged"
+          },
+          "reads": {
+            "outcome": "unconfirmed",
+            "reason": "later",
+            "stage": "inserted"
           }
         },
         {

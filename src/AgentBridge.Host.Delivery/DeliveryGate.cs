@@ -32,21 +32,32 @@ internal sealed class OutcomeMemory<T>(TimeProvider time, TimeSpan rememberFor)
 
     sealed class Entry(Task<T> outcome)
     {
-        public Task<T> Outcome { get; } = outcome;
+        public Task<T> Outcome { get; set; } = outcome;
         public DateTimeOffset? Settled;
     }
 
     // The known outcome for a repeat; otherwise runs deliver once, off the caller's channel:
     // a channel that closes mid-delivery must not cut it short, and a resend on the next
-    // channel gets the outcome.
-    public Task<T> Once(Guid key, Func<Task<T>> deliver, Action<T> settled)
+    // channel gets the outcome. recheck, given a settled outcome, may say what it has come to
+    // since (an unconfirmed answer the session recorded late, #467); it must never act, only
+    // read, and what it says is kept as the request's outcome from then on.
+    public Task<T> Once(Guid key, Func<Task<T>> deliver, Action<T> settled, Func<T, T?>? recheck = null)
     {
         TaskCompletionSource<T> outcome;
         Entry entry;
         lock (gate)
         {
             Forget();
-            if (requests.TryGetValue(key, out var known)) { return known.Outcome; }
+            if (requests.TryGetValue(key, out var known))
+            {
+                if (recheck is not null && known.Settled is not null && known.Outcome.IsCompletedSuccessfully
+                    && recheck(known.Outcome.Result) is { } later)
+                {
+                    known.Outcome = Task.FromResult(later);
+                    settled(later);
+                }
+                return known.Outcome;
+            }
             outcome = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             entry = new Entry(outcome.Task);
             requests[key] = entry;

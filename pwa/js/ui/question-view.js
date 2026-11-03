@@ -150,6 +150,11 @@ const OUTCOME_TEXT = {
   refused: () => 'The machine refused this answer.',
 };
 
+const UNCONFIRMED_STAGE_TEXT = {
+  inserted: (at) => `Typed into the prompt, but not confirmed as submitted. Check at the machine${at}.`,
+  committed: (at) => `The session recorded a different answer. Check at the machine${at}.`,
+};
+
 // What an answer's progress or outcome says, for the form and for the card once the
 // question has gone. tone: progress | ok | warn | bad.
 export function describeAnswer(entry, machineName) {
@@ -170,6 +175,8 @@ export function describeAnswer(entry, machineName) {
       const outcome = OUTCOME_TEXT[entry.outcome] ? entry.outcome : 'unconfirmed';
       let text = OUTCOME_TEXT[outcome](at);
       if (outcome === 'refused' && entry.reason) { text = `The machine refused this answer: ${entry.reason}.`; }
+      // How far the host knows it got (#467): typed into the prompt, or recorded differently.
+      if (outcome === 'unconfirmed' && UNCONFIRMED_STAGE_TEXT[entry.detail?.stage]) { text = UNCONFIRMED_STAGE_TEXT[entry.detail.stage](at); }
       if (outcome === 'unconfirmed' && entry.reason) { text += ` (${entry.reason})`; }
       return { text, tone: outcome === 'delivered' ? 'ok' : outcome === 'refused' ? 'bad' : 'warn' };
     }
