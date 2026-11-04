@@ -43,11 +43,15 @@ test('a changed plate colour makes every app icon stale but the plateless layers
   assert.deepEqual(staleAppIcons(root), []);
 });
 
-test('the mark takes the Bridge role\'s dark value from tokens.json', () => {
+test('the mark is the colour tokens.json gives, or the dark value of the role it names', () => {
   const root = copy('bridge');
-  setTokens(root, (t) => { t.color.role.bridge.dark = '#3BE0CB'; });
+  setTokens(root, (t) => { t.appIcon.mark = '#EEF1F4'; });
   assert.ok(staleAppIcons(root).includes('pwa/icons/icon-192.png'));
+  assert.match(appIconTargets(appIconSpec(path.join(root, 'design')))['pwa/icon.svg'].svg, /<path [^>]*fill="#EEF1F4"\/>/);
+  setTokens(root, (t) => { t.appIcon.mark = 'bridge'; t.color.role.bridge.dark = '#3BE0CB'; });
   assert.match(appIconTargets(appIconSpec(path.join(root, 'design')))['pwa/icon.svg'].svg, /<path [^>]*fill="#3BE0CB"\/>/);
+  setTokens(root, (t) => { t.appIcon.mark = 'nowhere'; });
+  assert.throws(() => appIconSpec(path.join(root, 'design')), /neither a #RRGGBB colour nor a colour role/);
 });
 
 test('an icon compressed differently but with the same pixels is not stale', () => {

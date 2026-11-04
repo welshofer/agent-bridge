@@ -1,7 +1,7 @@
 # Slipgates brand
 
-> **Brand spec: rename approved by the owner 2026-11-03; items marked OPEN await owner decision.**
-> Everything not marked OPEN is approved and is the brand. [ui.md](ui.md) still governs the
+> **Brand spec: rename approved by the owner 2026-11-03. Every item first marked OPEN was
+> decided by the owner the same day (§11).** Everything on this page is approved and is the brand. [ui.md](ui.md) still governs the
 > states, their meaning, copy and behaviour. This page governs how the brand looks and what it is
 > called. Where the two touch (the status glyphs and the app icon), this page gives the drawing
 > and ui.md gives the meaning.
@@ -34,7 +34,7 @@ The mark draws one link: two identical gates, one turned to face the other, join
 The idea guides the name, the mark and how the product is introduced (a README, a store
 listing, an About page). It stays out of the product's working words. A status, a button or an
 error says what is happening in plain language: "Working", "Offline", "Can't reach the relay",
-never "the gate is closed". Clarity in UI copy always beats the metaphor (§3, OPEN N1). No
+never "the gate is closed". Clarity in UI copy always beats the metaphor (§3, N1 and N2). No
 mythology or flavour text appears in the product UI.
 
 ## 2. The name
@@ -77,8 +77,8 @@ paths) keep their current names until #541.
 ## 3. Naming map
 
 These are the names a person sees. **Approved** means it follows directly from the rename.
-**OPEN** means it is a judgement call. Each OPEN item gives the recommended option first, and a
-plain-language alternative wherever the recommendation leans on the slipgate idea.
+**Decided** means it was a judgement call, which the owner decided on 2026-11-03. §3.2 keeps
+the options that were weighed, as a record.
 
 ### 3.1 Product and components
 
@@ -86,35 +86,36 @@ plain-language alternative wherever the recommendation leans on the slipgate ide
 |---|---|---|---|
 | Agent Bridge (the product) | everywhere | **Slipgates** | Approved |
 | Agent Bridge (Windows app): window title and title bar, Start, Alt+Tab, Task Manager | `MainWindow`, the csproj (no `Product` today, so Task Manager shows "AgentBridge") | **Slipgates**. Add `Product` and `AssemblyTitle` "Slipgates" (#537) | Approved |
-| Windows store or download listing | releases, README | **Slipgates for Windows**, only in a listing that names several platforms. In the app, just Slipgates | OPEN N4 |
+| Windows store or download listing | releases, README | **Slipgates for Windows**, only in a listing that names several platforms. In the app, just Slipgates | Decided N4 |
 | Tray tooltip "Agent Bridge · 3 need you" (ui.md §7) | `TrayIcon`, `App.xaml.cs` | **Slipgates · 3 need you** | Approved |
 | Tray and menu-bar items "Open Agent Bridge", "Quit Agent Bridge", "About Agent Bridge" | Windows tray, macOS menu bar, Apple About | **Open Slipgates**, **Quit Slipgates**, **About Slipgates** | Approved |
 | Notification sender (toast `DisplayName`, Web Push and Apple fallback title) | `Toasts`, `ToastResponder`, `sw.js`, `BridgeNotificationPlanner` | **Slipgates**. The toast AUMID and every notification ID stay | Approved |
 | Update toast "Agent Bridge updated to {v}" | Windows | **Slipgates updated to {v}** | Approved |
 | Installer and release titles: vpk `packTitle` "Agent Bridge", "Agent Bridge v…" | `build/pack-app.ps1`, `publish-prerelease.ps1` | **Slipgates** and **Slipgates {version}**, from one `$ProductName` beside the packId. The packId and the setup file's name stay (#541) | Approved |
-| "Bridge Host", the host service on each machine (about 15 strings, plus docs) | Settings, link state, fleet, deliveries, connection errors, host messages | **OPEN N1**: "the Slipgates host" on first mention, then "the host" | OPEN N1 |
-| Settings section "Bridge Host on this machine" | Windows Settings | **Host on this machine** (N1 A) | OPEN N1 |
+| "Bridge Host", the host service on each machine (about 15 strings, plus docs) | Settings, link state, fleet, deliveries, connection errors, host messages | **the Slipgates host** on first mention, then **the host** | Decided N1 |
+| Settings section "Bridge Host on this machine" | Windows Settings | **Host on this machine** | Decided N1 |
 | "the Agent Bridge app…" in host messages | `LaunchService`, `CallerGuard`, `LocalApi` | **the Slipgates app** | Approved |
 | Relay root page "Agent Bridge relay" | relay | **Slipgates relay** | Approved |
 | PWA: `<title>`, `apple-mobile-web-app-title`, manifest `name` and `short_name`, `aria-label` "Agent Bridge: sessions", the nav label, `.brand-name` | `pwa/index.html`, `manifest.webmanifest` | **Slipgates** (`name` and `short_name` both). The aria-label becomes "Slipgates: sessions" | Approved |
 | The PWA, in docs and copy | README, sign-in | **the Slipgates web app**. "PWA" stays an engineering word | Approved |
 | "doesn't support Agent Bridge sessions yet" (3 copies), sign-in and empty-machine copy, notification permission and blocked copy | PWA, Apple | The same sentences with **Slipgates**, each kept as one shared string (#538) | Approved |
-| Device name suffix: "{device} · Agent Bridge" (PWA), "{machine} · Agent Bridge app" (Windows), "Apple client" (Apple) | `identity.js`, `App.xaml.cs`, `BridgeStore.swift` | **{device} · Slipgates** on every client, from the brand token | OPEN N5 |
+| Device name suffix: "{device} · Agent Bridge" (PWA), "{machine} · Agent Bridge app" (Windows), "Apple client" (Apple) | `identity.js`, `App.xaml.cs`, `BridgeStore.swift` | **{device} · Slipgates** on every client, from the brand token | Decided N5 |
 | Task Scheduler task description | `HostManager` | **Slipgates host for {profile}**. The task's name stays | Approved |
 | macOS and iOS `CFBundleDisplayName` "Agent Bridge" | `apple/project.yml` | **Slipgates**. Bundle IDs stay | Approved |
 | "Connect to Agent Bridge" (Apple empty state) | `SessionWorkbench` | **Connect to Slipgates** | Approved |
 | GitHub App "Agent Bridge (dev)", shown at sign-in | GitHub | **Slipgates (dev)**. Its client id stays (#539) | Approved |
 | Repository README title | `README.md` | **Slipgates**, with "(formerly Agent Bridge)" under the title until #541 renames the repository | Approved (#539) |
 | Home Assistant device and entity names: "AI Agent Bridge ({machine})" and others | `HaContract` | **Deferred.** They are ported from agent-ha-bridge and some HA IDs derive from them. Rename them in one coordinated HA change | Deferred |
-| Bundled monospace "Agent Bridge Mono" | `design/fonts/agent-bridge-mono` | **OPEN N3**: Slipgates Mono, beside a reserved Slipgates Sans (#544) | OPEN N3 |
-| The words for the things the product links: machine, device, agent, session, delegate, relay | ui.md §8 and every client | **OPEN N2**: unchanged plain words | OPEN N2 |
+| Bundled monospace "Agent Bridge Mono" | `design/fonts/agent-bridge-mono` | **Slipgates Mono**, beside a reserved **Slipgates Sans** (#544); "Agent Bridge Mono" stays as a fallback for one release | Decided N3 |
+| The words for the things the product links: machine, device, agent, session, delegate, relay | ui.md §8 and every client | Unchanged plain words. "Gate" never appears in status or error copy | Decided N2 |
 
-### 3.2 OPEN naming decisions
+### 3.2 Naming decisions (decided 2026-11-03)
 
-Board: [proposal-536-open-naming.png](proposals/536-slipgates-brand/proposal-536-open-naming.png).
+Board: [proposal-536-decision-naming.png](proposals/536-slipgates-brand/proposal-536-decision-naming.png).
+The owner chose option A in each. The other options are kept as a record of what was weighed.
 
 - **N1. "Bridge Host".** It is the service on each machine that runs and watches its agents.
-  - **A (recommended): "the Slipgates host"** where it first appears in a screen or a page,
+  - **A (decided): "the Slipgates host"** where it first appears in a screen or a page,
     then "the host". The Settings section is "Host on this machine". Errors say "The host isn't
     running" and "Can't reach the host on ULTRA". It is a plain word people already understand,
     and the product name says whose host it is.
@@ -124,7 +125,7 @@ Board: [proposal-536-open-naming.png](proposals/536-slipgates-brand/proposal-536
   - C: "Slipgates service". Accurate, but "service" is a Windows word, and macOS and the
     docs would still need "the host" for the same thing.
 - **N2. Machines, agents, the relay and the links between them.**
-  - **A (recommended): plain words, unchanged.** Machine, device, agent, session, delegate, and
+  - **A (decided): plain words, unchanged.** "Gate" never appears in a status or an error. Machine, device, agent, session, delegate, and
     "the Slipgates relay". The link between two of them is "connected" or "offline", as ui.md
     §2 and §8 already say. The slipgate idea frames the product's introduction (§1), and nothing
     in the UI.
@@ -141,10 +142,10 @@ Board: [proposal-536-open-naming.png](proposals/536-slipgates-brand/proposal-536
     this project) declares a Reserved Font Name. A modified build may therefore take any name,
     and the old name doesn't have to stay. Every copyright line must stay in OFL.txt, so the
     line "for the Agent Bridge Mono modifications" stays as history.
-  - **A (recommended): one family name per face, under the brand.** Rebuild the monospace as
+  - **A (decided): one family name per face, under the brand.** Rebuild the monospace as
     **Slipgates Mono**, files `SlipgatesMono-*.ttf` and `.woff2`, and reserve **Slipgates Sans**
     for #544's face, so both read as one family. Declare no Reserved Font Name, as upstream
-    doesn't: forks of this AGPL project then ship the fonts without renaming them. The brand is
+    doesn't, and don't reserve "Slipgates" itself as a font name: forks of this AGPL project then ship the fonts without renaming them. The brand is
     protected by its name and mark, not by the font licence. For one release, the font stack
     keeps "Agent Bridge Mono" after "Slipgates Mono" (in `tokens.json`, so the generated CSS and
     XAML carry it), and only then is it dropped. The precache, the ms-appx URIs, the
@@ -155,10 +156,10 @@ Board: [proposal-536-open-naming.png](proposals/536-slipgates-brand/proposal-536
     font, and the font then carries a second name rule beside the product's trademark.
   - C: keep "Agent Bridge Mono" (and later name the sans to match it). That costs nothing now,
     but leaves the old name in every client's font menu and in the inspector.
-- **N4. The Windows listing name.** **A (recommended): "Slipgates"** in the app, the Start menu
+- **N4. The Windows listing name.** **A (decided): "Slipgates"** in the app, the Start menu
   and the installer. "Slipgates for Windows" appears only in a listing or release note that
   names several platforms. B: "Slipgates for Windows" everywhere on Windows.
-- **N5. The device-name suffix.** **A (recommended): "{device} · Slipgates"** on every client
+- **N5. The device-name suffix.** **A (decided): "{device} · Slipgates"** on every client
   ("iPhone · Slipgates", "ULTRA · Slipgates"). B: the bare device name, with the client shown
   by its own icon. The protocol vectors that hold "iPhone · Agent Bridge" are test data and
   change only in one deliberate commit.
@@ -242,14 +243,14 @@ words, its rules and what each state means all stand.
 The S family draws a session's state wherever ui.md draws one: session rows, the session's
 header, tray and menu-bar lists, and Needs you entries. A delegate is drawn inside a session,
 so it keeps ui.md's ring glyphs. That way a session and a delegate never read as the same
-thing. Applying this throughout the clients is OPEN G1 (§11).
+thing (decided G1, §11).
 
 | State | Glyph (`design/glyphs/`) | Drawing | ui.md §2.1 glyph it stands for |
 |---|---|---|---|
 | Needs you | `mark-needs.svg` | The S knocked out of a filled Needs tile, ink `needs.ink*` | `needs` |
 | Working | `mark-working.svg` | The upper gate lit in Active; the lower one is the track | `working` |
-| Delegating | `mark-delegating.svg` (high contrast: `mark-delegating-hc.svg`) | Both gates lit in Active. In high contrast, a small S with three orbit dots | `delegating` |
-| Background commands only | `mark-background.svg` (high contrast: `mark-background-hc.svg`) | Both gates in the track, in Active. In high contrast, a dotted S | `delegating` (ui.md §2.2, row 5) |
+| Delegating | `mark-delegating.svg` | A small S with three orbit dots, all in Active, in every theme. The dots tell it from Working by shape, not only colour | `delegating` |
+| Background commands only | `mark-background.svg` | A dotted S in Active, in every theme: 3.6:1 or better on dark rows and 4.2:1 or better on light ones | `delegating` (ui.md §2.2, row 5) |
 | Idle | `mark-idle.svg` | The S in Neutral | `idle` |
 | Finished | `mark-finished.svg` (+ `mark-finished-badge.svg`) | The S with the check badge in its seat, all in Neutral | `done` (#500) |
 | Failed | `mark-failed.svg` | The S in Danger | `failed` |
@@ -275,8 +276,10 @@ Approved rules:
    generated glyphs draw the track at 30% opacity. A row overrides that with the trackRow
    colour, as ui.md's `track*` rule allows.
 3. **The ended keyline is 1.5 px at row sizes.**
-4. **High contrast uses different shapes, not only colours.** Background commands is a dotted
-   S, and delegating is a small S with three orbit dots.
+4. **Shapes, not only colours.** Background commands is a dotted S and delegating is a small
+   S with three orbit dots, in every theme, so neither depends on colour to differ from
+   working. The studies first drew them only in high contrast; the owner extended them to
+   every theme on 2026-11-03 (G1, G3).
 5. **Offline is the two gates standing apart, at 85% opacity.** That is the lightest value
    that keeps 3:1 against every row (3.16 to 3.43; 80% fell to 2.92). The glyph carries the
    85% itself, so clients add no opacity of their own; a second 85% would fall below 3:1.
@@ -308,9 +311,9 @@ geometry.
 
 Plate rules:
 
-- **One icon in every theme.** The plate is always dark, and the mark is Bridge's dark value
-  on it. The plate's colour is OPEN P (§11). The generated files use today's `#0F1F22` until
-  the owner decides. Changing it is one token change.
+- **One icon in every theme.** The plate is ink `#0E1114` with a `#2A2F36` hairline edge,
+  and the mark on it is white (`appIcon.plate`, `edge` and `mark`; decided P, §11). The icon
+  carries no status or accent colour, so an S on a row never reads as "the app".
 - **The mark sits optically centred** in the plate's live area, at the size the container
   gives. Never add a second element, a gradient, a gloss or a drop shadow, except the shadow
   a platform's own template adds (macOS).
@@ -321,7 +324,7 @@ Plate rules:
 
 | Platform | Container | Generated files |
 |---|---|---|
-| Windows | Tile on a 72 grid: radius 14, a 1-unit edge `#23464A`, the mark 44 across. Native-cut tiles at 16, 20 and 24 | `design/app-icon/windows*.svg`; `src/AgentBridge.App/Assets/AgentBridge.ico` (16 to 256) and `AgentBridge.png` |
+| Windows | Tile on a 72 grid: radius 14, a 1-unit edge `#2A2F36`, the mark 44 across. Native-cut tiles at 16, 20 and 24 | `design/app-icon/windows*.svg`; `src/AgentBridge.App/Assets/AgentBridge.ico` (16 to 256) and `AgentBridge.png` |
 | PWA | The Windows tile as favicon and `any` icons; maskable icons full bleed, mark 35 on 72 | `pwa/icon.svg`, `pwa/icons/*.png` |
 | macOS | Apple's 1024 grid: plate 824, radius 185, mark 504; the shadow is the system's | `design/apple/Assets.xcassets/AppIcon.appiconset/mac-*.png` (16 to 512 pt at 1x and 2x) |
 | macOS menu bar | **Template image:** the native 16 px cut in black on transparency, at 1x and 2x | `design/apple/Assets.xcassets/MenuBarIcon.imageset` |
@@ -333,10 +336,10 @@ Plate rules:
 
 Board: [proposal-536-lockup.png](proposals/536-slipgates-brand/proposal-536-lockup.png).
 
-- **The wordmark** is "Slipgates" set in the brand face. Which face that is is OPEN T (§11).
-  Until it is decided, boards set it in live text, and no outlined wordmark file ships.
-  Once it is decided, an outlined `design/icons/wordmark.svg` is added, so no client depends on
-  the face being installed.
+- **The wordmark** is "Slipgates" set in **Slipgates Sans** (#544) once that face ships, and
+  in **Inter Tight SemiBold** until then (decided T, §11). Boards set it in live text, and no
+  outlined wordmark file ships yet. When Slipgates Sans lands, an outlined
+  `design/icons/wordmark.svg` is added, so no client depends on the face being installed.
 - **The lockup** is the mark, then the wordmark:
   - the mark's box is the lockup's height;
   - the name's cap height is half of it, centred on the mark;
@@ -347,7 +350,8 @@ Board: [proposal-536-lockup.png](proposals/536-slipgates-brand/proposal-536-lock
 - **In app chrome** (a title bar, the PWA's app bar, an About page), write the name in the
   platform's UI face beside the mark, not in the wordmark. The wordmark is for the
   README, store listings, social images and the installer's first screen.
-- **Descriptor:** whether a line goes under the name is OPEN D (§11).
+- **No descriptor.** The name stands alone in the lockup (decided D, §11). A store or install
+  listing keeps its plain description as copy, not as part of the logo.
 - **Only real font faces.** Every weight and style is a face the font actually has: Inter
   Tight SemiBold, Slipgates Mono SemiBold, Segoe UI Variable Semibold. Never synthesise one:
   no faux bold (`font-weight` with no matching face, a stroke added to fill), no faux italic
@@ -368,7 +372,8 @@ The brand adds **no brand colour.** It is drawn with the roles in `tokens.json`:
 - **Bridge** (`#2DD4BF` dark, `#0B7A6E` light, `Highlight` in high contrast) is the mark's
   colour and the brand's accent. It is the same role that colours primary actions and focus,
   so the product reads as one thing. The role keeps its token name, `bridge`, until #541.
-- **Text and surfaces** carry the name. A plate takes the `appIcon.plate` token.
+- **Text and surfaces** carry the name. The app icon's plate is `appIcon.plate`, ink
+  `#0E1114`, with a white mark.
 - **Status roles** (Needs, Active, Agent, Danger, Neutral) colour the status glyphs (§5),
   never the mark as a logo or the name.
 
@@ -382,8 +387,9 @@ The brand adds **no brand colour.** It is drawn with the roles in `tokens.json`:
   would shift with them. Light rows reuse the existing track colours, so they add no
   colour.
 - `appIcon.container` gained `windows20`, `windows24`, `glyph16` (the menu-bar template)
-  and `glyph24` (the Android notification icon), and the `markFile` field. No plate or mark
-  colour changed.
+  and `glyph24` (the Android notification icon), and the `markFile` field. `appIcon.plate`,
+  `edge` and `mark` changed to ink `#0E1114`, `#2A2F36` and white `#FFFFFF` (decided P).
+  `mark` may now be a colour as well as a role's name, because white is no role.
 
 ## 9. Do's and don'ts
 
@@ -427,7 +433,8 @@ before-and-after boards show the target:
   taskbar. The 16, 20 and 24 px tiles are crisp.
 - [ ] Session rows draw `AbGlyphMark*` at 20 px, with `AbActiveTrackRow` and
   `AbAgentTrackRow` for the unlit half, no extra opacity on offline (the glyph carries its 85%),
-  and the high-contrast shapes.
+  and the dotted background and orbit-dot
+  delegating shapes, in every theme.
   Finished is neutral. Each state is exposed to assistive technology as its §2.2 word.
 - [ ] The title bar's mark uses `AbIconMark20`, the native 20 px cut, not `AbIconMark`.
 - [ ] Nothing in §3.3 changed.
@@ -441,7 +448,8 @@ before-and-after boards show the target:
   installed on Android (masked by the launcher), iOS and iPadOS, Windows and macOS.
 - [ ] Rows draw `glyph-mark-*` at 20 px with `--ab-active-track-row` and
   `--ab-agent-track-row`, no extra opacity on offline (the glyph carries its 85%), and the
-  high-contrast shapes under `forced-colors`.
+  dotted background and orbit-dot delegating shapes in
+  every theme, `forced-colors` included.
 - [ ] The app bar shows the mark with the name in `system-ui` (§7), not the wordmark.
 - [ ] The app bar's mark uses `icon-mark-20`, the native 20 px cut, not `icon-mark`.
 - [ ] Storage keys, cache names and the Pages URL are unchanged (§3.3). `app.slipgates.com`
@@ -479,24 +487,25 @@ before-and-after boards show the target:
 - [ ] The native client takes `design/android` whole: the adaptive icon with its monochrome
   layer (checked with themed icons on, Android 13+), `ic_stat_slipgates` as every
   notification's small icon, and `@string/brand_name` for the app label.
-- [ ] The home-screen widget and notification follow the W decision (§11).
+- [ ] The home-screen widget and notification follow decision W (§11): status first, a small
+  mark header, and `ic_stat_slipgates` as the small icon.
 
-## 11. OPEN decisions
+## 11. Decisions
 
-Each gives the recommended option first. None blocks #537, #538 or #260: the generated
-outputs already hold the recommended or current value, and changing one is a token or SVG
-change.
+The owner decided every open item on 2026-11-03 and chose the recommended option each time,
+with two refinements to the glyphs (G1, G3). Each board keeps the options that were weighed,
+with the chosen one marked.
 
-| | Decision | Options (recommended first) | Board |
+| | Decision | Chosen, and what was weighed | Board |
 |---|---|---|---|
-| T | **Wordmark typeface** | **A: Slipgates Sans (#544) once it ships, set in Inter Tight SemiBold until then.** Inter Tight is OFL and close in spirit to a custom grotesque, so the switch is a quiet one, and #544 isn't on the critical path. B: Slipgates Mono SemiBold, the bundled face: distinctive, but it reads as code at large sizes. C: each platform's UI face (Segoe UI Variable, SF Pro): native, but the name has no shape of its own | [open-typeface](proposals/536-slipgates-brand/proposal-536-open-typeface.png) |
-| P | **App-icon plate colour** | **A: ink `#0E1114` with a `#2A2F36` edge and a white mark.** It is the most legible at 16 px and is neutral beside every taskbar and dock. B: today's deep teal `#0F1F22` with a Bridge mark. This is what is generated now, and it is the most "branded". C: a Bridge plate with an ink mark: loud, and the mark loses its colour | [open-plate](proposals/536-slipgates-brand/proposal-536-open-plate.png) |
-| W | **Widgets, Live Activity, Android widget and notification icon** | **A: status first.** A small Bridge mark heads a widget. The Dynamic Island and compact Live Activity show only state glyphs and counts. The Android widget follows the iOS widget. The Android notification's small icon is the mark (`ic_stat_slipgates`, already generated). B: brand forward, with the lockup across a widget's top. C: no brand inside, only the system's app icon | [open-widgets](proposals/536-slipgates-brand/proposal-536-open-widgets.png) |
-| D | **Descriptor line** | **A: none.** The name stands alone, and the store subtitle stays "Your agent sessions, on your phone." B: "Agent sessions, anywhere" under the lockup. C: "Instant access to your agents" | [open-descriptor](proposals/536-slipgates-brand/proposal-536-open-descriptor.png) |
-| N1–N5 | **Naming** | §3.2 | [open-naming](proposals/536-slipgates-brand/proposal-536-open-naming.png) |
-| G1 | **Where the S family draws** | **A: a session's state everywhere it is drawn (rows, the header, tray and menu-bar lists, Needs you), while delegates keep the ring glyphs.** B: rows only. C: everywhere, delegates included | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
-| G2 | **Offline glyph** | **A: the gates apart at 85% (§5),** approved for rows. B: keep the failed ring for a machine that is away | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
-| G3 | **Background-commands glyph** | **A: adopt the track-only S.** On light rows it is faint (about 1.35:1 for the track alone), so a light row draws it with the trackRow colour and the §2.2 word beside it. B: draw background as delegating, as ui.md §2.2 row 5 does today | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
+| T | **Wordmark typeface** | **A: Slipgates Sans (#544) once it ships, set in Inter Tight SemiBold until then.** Nothing waits for #544. Weighed: Slipgates Mono SemiBold; each platform's UI face | [decision-typeface](proposals/536-slipgates-brand/proposal-536-decision-typeface.png) |
+| P | **App-icon plate colour** | **A: ink `#0E1114` with a `#2A2F36` edge and a white mark.** Now in `tokens.json` and every generated icon. Weighed: the earlier deep teal `#0F1F22` with a Bridge mark; a Bridge plate with an ink mark | [decision-plate](proposals/536-slipgates-brand/proposal-536-decision-plate.png) |
+| W | **Widgets, Live Activity, Android widget and notification icon** | **A: status first.** A small mark heads a widget. The Dynamic Island and compact Live Activity show only state glyphs and counts. The Android widget follows the iOS widget, and the Android notification's small icon is the mark (`ic_stat_slipgates`). Weighed: brand forward; no brand inside | [decision-widgets](proposals/536-slipgates-brand/proposal-536-decision-widgets.png) |
+| D | **Descriptor line** | **A: none.** The name stands alone. Weighed: "Agent sessions, anywhere"; "Instant access to your agents" | [decision-descriptor](proposals/536-slipgates-brand/proposal-536-decision-descriptor.png) |
+| N1–N5 | **Naming** | **A in each** (§3.2): "the Slipgates host", then "the host"; plain words, with "gate" never in status or error copy; Slipgates Mono with Slipgates Sans reserved and the old name as a one-release fallback, and no Reserved Font Name; "Slipgates" in the app; "{device} · Slipgates" | [decision-naming](proposals/536-slipgates-brand/proposal-536-decision-naming.png) |
+| G1 | **Where the S family draws** | **A session's state everywhere it is drawn** (rows, the header, tray and menu-bar lists, Needs you), while delegates keep the ring glyphs. **Refinement:** delegating keeps its three orbit dots in every theme, not only in high contrast, so it differs from working by shape | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
+| G2 | **Offline glyph** | **A: the S halves pulled apart, at 85% (§5).** Weighed: keeping the failed ring for a machine that is away | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
+| G3 | **Background-commands glyph** | **The dotted S in every theme, at 3:1 or better on light and dark rows.** It replaces the track-only S, which fell to about 1.35:1 on light rows. Drawn in Active, it measures 3.60 to 5.54:1 on dark rows and 4.19 to 5.34:1 on light ones, selected rows included | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
 
 ## 12. Known limits of this PR
 
@@ -507,11 +516,9 @@ change.
   And `icon-mark` / `AbIconMark` (from `design/icons/mark.svg`), which the PWA app bar and
   the Windows title bar already draw, now show the S scaled down from the 48 grid; #537 and
   #538 switch them to the native 20 px cut.
-- **Working and delegating** differ mainly by the lower gate being lit. At 16 px in dark,
-  that difference is small. The §2.2 word beside the glyph carries it.
 - **macOS 16 and 32 px** draw the display mark scaled. A native cut for the Apple 16 pt grid
   is a follow-up, if the 16 px Finder icon looks soft on a non-Retina display.
 - **No SwiftUI shapes or Compose `ImageVector`s** are generated for the status glyphs yet, only
   the app icons and the brand constants. They come with the Apple (P5) and Android (P8) design
   tokens.
-- **The wordmark** ships as no file until T is decided (§7).
+- **The wordmark** ships as no file until Slipgates Sans (#544) lands (§7).

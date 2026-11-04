@@ -836,13 +836,13 @@ question, as choosing its row does.
     the finished fold if it has finished meanwhile.
 
 **App icon (#167):** the Slipgates mark ([`mark.svg`](../../design/icons/mark.svg),
-[brand.md §4](brand.md#4-the-mark)) on a dark plate
-(`#0F1F22`), in each platform's container. It is one icon in every theme, since no platform
-swaps an app icon with the theme, so the mark is always Bridge's dark value. The sizes are in
+[brand.md §4](brand.md#4-the-mark)) in white on an ink plate
+(`#0E1114`), in each platform's container. It is one icon in every theme, since no platform
+swaps an app icon with the theme. The sizes are in
 `tokens.json` `appIcon`, on each container's own grid, and `tools/design-gen` draws every
 file from them ([design/README.md](../../design/README.md#app-icon)).
 - **Windows:** a tile: a rounded square with radius 14 on a 72 grid, a 1-unit edge
-  (`#23464A`) inside it so the tile still shows on a dark taskbar, and the mark 44 across. At
+  (`#2A2F36`) inside it so the tile still shows on a dark taskbar, and the mark 44 across. At
   24 px and under, the tile has no edge and draws the mark's native cut for its size
   ([`mark-16`, `mark-20` and `mark-24`](brand.md#42-clear-space-and-sizes)), so every bar
   lands on whole pixels. The app's `.ico` holds every size Windows asks for, from 16 to 256,

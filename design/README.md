@@ -141,8 +141,8 @@ What the clients get:
 
 `tokens.json` `appIcon` holds the app icon: `icons/mark.svg` on a plate, in each platform's
 container, specified in [ui.md §7](../docs/design/ui.md) (App icon). The colours are the
-plate, its edge, the mark (a colour role, whose dark value is used in every theme, since the
-plate is always dark) and the monochrome layer's. Each container has a `grid`, the size it is
+plate, its edge, the mark (a `#RRGGBB` colour, or a colour role whose dark value is used in
+every theme, since the plate is always dark; today white) and the monochrome layer's. Each container has a `grid`, the size it is
 drawn on, and on it the plate's side (`plate`, centred), its corner `radius`, the `edge`
 hairline inside it, the side of the mark's box (`mark`, centred), and which mark it draws
 (`markFile`: `icons/<markFile>.svg`, or `icons/mark.svg` when absent). A container with

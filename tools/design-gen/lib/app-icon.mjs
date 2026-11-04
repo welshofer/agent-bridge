@@ -29,9 +29,10 @@ export function appIconSpec(designDir) {
   const tokens = loadTokens(designDir);
   const icon = tokens.appIcon;
   if (!icon) { throw new Error('design/tokens.json has no appIcon'); }
-  const role = tokens.color.role[icon.mark];
-  if (!role) { throw new Error(`appIcon.mark names "${icon.mark}", which is not a colour role`); }
-  const colours = { plate: icon.plate, edge: icon.edge, mark: role.dark, monochrome: icon.monochrome };
+  // The mark is a colour (#RRGGBB) or names a colour role, whose dark value it takes.
+  const role = /^#/.test(icon.mark ?? '') ? null : tokens.color.role[icon.mark];
+  if (!role && !/^#[0-9A-Fa-f]{6}$/.test(icon.mark ?? '')) { throw new Error(`appIcon.mark is "${icon.mark}", neither a #RRGGBB colour nor a colour role`); }
+  const colours = { plate: icon.plate, edge: icon.edge, mark: role ? role.dark : icon.mark, monochrome: icon.monochrome };
   for (const [k, v] of Object.entries(colours)) {
     if (parseColor(v).a !== 1) { throw new Error(`appIcon ${k} must be opaque, not ${v}`); }
   }
