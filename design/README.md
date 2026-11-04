@@ -187,7 +187,7 @@ user-facing product name: a client reads the generated constant and never types 
 | Apple | `Brand.name`, `Brand.shortName`, `Brand.supportEmail` |
 | Android | `@string/brand_name`, `@string/brand_short_name`, `@string/brand_support_email` |
 
-Tests assert the constant, not a literal, so renaming the product is one change here.
+Once #537 and #538 adopt it, tests assert the constant, not a literal, so renaming the product is one change here.
 
 ## Changing the language
 

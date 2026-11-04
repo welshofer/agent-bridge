@@ -686,15 +686,15 @@
         </Setter>
     </Style>
     <Style x:Key="AbGlyphMarkIdle" TargetType="ContentControl">
-        <Setter Property="Width" Value="20" />
-        <Setter Property="Height" Value="20" />
+        <Setter Property="Width" Value="48" />
+        <Setter Property="Height" Value="48" />
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
                     <Viewbox Stretch="Uniform">
-                        <Canvas Width="20" Height="20">
-                            <Path Data="F1 M18,6 L11,6 C8.791,6 7,7.791 7,10 L5,10 C5,6.686 7.686,4 11,4 L18,4 Z M2,14 L9,14 C11.209,14 13,12.209 13,10 L15,10 C15,13.314 12.314,16 9,16 L2,16 Z" Fill="{TemplateBinding Foreground}" />
+                        <Canvas Width="48" Height="48">
+                            <Path Data="F1 M42.872,8.625 C43.472,8.625 43.679,8.91 43.494,9.481 L42.506,12.519 C42.321,13.09 41.928,13.375 41.328,13.375 L26,13.375 C22.919,13.375 19.809,14.264 17.461,16.321 C15.473,18.062 14.286,20.445 14.233,23.101 C14.25,23.7 13.958,24 13.358,24 L10.399,24 C9.799,24 9.494,23.7 9.483,23.1 C9.536,19.09 11.298,15.421 14.296,12.778 C17.522,9.935 21.741,8.625 26,8.625 L42.872,8.625 Z M5.128,39.375 C4.528,39.375 4.321,39.09 4.506,38.519 L5.494,35.481 C5.679,34.91 6.072,34.625 6.672,34.625 L22,34.625 C25.081,34.625 28.191,33.736 30.539,31.679 C32.527,29.938 33.714,27.555 33.767,24.899 C33.75,24.3 34.042,24 34.642,24 L37.601,24 C38.201,24 38.506,24.3 38.517,24.9 C38.464,28.91 36.702,32.579 33.704,35.222 C30.478,38.065 26.259,39.375 22,39.375 L5.128,39.375 Z" Fill="{TemplateBinding Foreground}" />
                         </Canvas>
                     </Viewbox>
                 </ControlTemplate>

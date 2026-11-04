@@ -257,8 +257,8 @@ thing. Applying this throughout the clients is OPEN G1 (§11).
 | Finished, then ended | `mark-ended-finished.svg` | The ended keyline, still cut around the outlined badge | `ended` (#500) |
 | Working, driven | `mark-driven.svg` | Working in Agent violet, with the driven diamond (`mark-driven-badge.svg`) in the seat | `working` + `driven-badge` |
 | Finished, driven | `mark-finished.svg` with the badge in Agent violet | A violet check in place of the diamond | `done` + `driven-badge` (#500) |
-| Connecting | `mark-connecting.svg` | The two gates drawn apart, in Active, while a machine's link comes up | (a machine connecting, ui.md §6.1, §6.6) |
-| Offline | `mark-offline.svg` | The idle S at **85% opacity** | `failed` (a host unreachable; a machine away, §6.1) |
+| Connecting | `mark-connecting.svg` | The two gates drawn apart, in Neutral, while a machine's link comes up. It shares offline's shape; it differs by colour, and by motion once #232 specifies it | (a machine connecting, ui.md §6.1, §6.6) |
+| Offline | `mark-offline.svg` | The two gates standing apart, in Neutral, at **85% opacity** | `failed` (a host unreachable; a machine away, §6.1) |
 
 The 16 and 24 px finished glyphs have their own cuts (`mark-finished-16*.svg`,
 `mark-finished-24*.svg`). At 24 px the badge is a native check. At 16 px it is a 4 px dot,
@@ -277,9 +277,11 @@ Approved rules:
 3. **The ended keyline is 1.5 px at row sizes.**
 4. **High contrast uses different shapes, not only colours.** Background commands is a dotted
    S, and delegating is a small S with three orbit dots.
-5. **Offline is the idle S at 85% opacity.** That is the lightest value that keeps 3:1 against
-   every row (3.16 to 3.43; 80% fell to 2.92). The client applies the opacity, because a
-   generated glyph can't carry one on its root.
+5. **Offline is the two gates standing apart, at 85% opacity.** That is the lightest value
+   that keeps 3:1 against every row (3.16 to 3.43; 80% fell to 2.92). The glyph carries the
+   85% itself, so clients add no opacity of their own; a second 85% would fall below 3:1.
+   Connecting draws the same apart shape at full strength, so a still connecting glyph and an
+   offline one differ only by that strength; the row's §2.2 word tells them apart.
 6. **Finished is neutral at every size.** It has no green and no success token. Under
    deuteranopia a green dot collapses into failed, and on light rows it nearly matches the
    unread dot. The neutral badge already clears 3:1 (3.77 to 4.55).
@@ -424,8 +426,10 @@ before-and-after boards show the target:
   Alt+Tab, the installer and toasts, at 100%, 150% and 200% scale, on a light and a dark
   taskbar. The 16, 20 and 24 px tiles are crisp.
 - [ ] Session rows draw `AbGlyphMark*` at 20 px, with `AbActiveTrackRow` and
-  `AbAgentTrackRow` for the unlit half, offline at 0.85 opacity, and the high-contrast shapes.
+  `AbAgentTrackRow` for the unlit half, no extra opacity on offline (the glyph carries its 85%),
+  and the high-contrast shapes.
   Finished is neutral. Each state is exposed to assistive technology as its §2.2 word.
+- [ ] The title bar's mark uses `AbIconMark20`, the native 20 px cut, not `AbIconMark`.
 - [ ] Nothing in §3.3 changed.
 
 ### PWA (#538)
@@ -436,9 +440,10 @@ before-and-after boards show the target:
 - [ ] The regenerated favicon, `any`, maskable and `apple-touch-icon` icons are checked when
   installed on Android (masked by the launcher), iOS and iPadOS, Windows and macOS.
 - [ ] Rows draw `glyph-mark-*` at 20 px with `--ab-active-track-row` and
-  `--ab-agent-track-row`, offline at `opacity: .85`, and the high-contrast shapes under
-  `forced-colors`.
+  `--ab-agent-track-row`, no extra opacity on offline (the glyph carries its 85%), and the
+  high-contrast shapes under `forced-colors`.
 - [ ] The app bar shows the mark with the name in `system-ui` (§7), not the wordmark.
+- [ ] The app bar's mark uses `icon-mark-20`, the native 20 px cut, not `icon-mark`.
 - [ ] Storage keys, cache names and the Pages URL are unchanged (§3.3). `app.slipgates.com`
   is not shown until #393.
 
@@ -490,16 +495,18 @@ change.
 | D | **Descriptor line** | **A: none.** The name stands alone, and the store subtitle stays "Your agent sessions, on your phone." B: "Agent sessions, anywhere" under the lockup. C: "Instant access to your agents" | [open-descriptor](proposals/536-slipgates-brand/proposal-536-open-descriptor.png) |
 | N1–N5 | **Naming** | §3.2 | [open-naming](proposals/536-slipgates-brand/proposal-536-open-naming.png) |
 | G1 | **Where the S family draws** | **A: a session's state everywhere it is drawn (rows, the header, tray and menu-bar lists, Needs you), while delegates keep the ring glyphs.** B: rows only. C: everywhere, delegates included | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
-| G2 | **Offline glyph** | **A: the idle S at 85% (§5),** approved for rows. B: keep the failed ring for a machine that is away | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
+| G2 | **Offline glyph** | **A: the gates apart at 85% (§5),** approved for rows. B: keep the failed ring for a machine that is away | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
 | G3 | **Background-commands glyph** | **A: adopt the track-only S.** On light rows it is faint (about 1.35:1 for the track alone), so a light row draws it with the trackRow colour and the §2.2 word beside it. B: draw background as delegating, as ui.md §2.2 row 5 does today | [glyphs](proposals/536-slipgates-brand/proposal-536-glyphs.png) |
 
 ## 12. Known limits of this PR
 
 - **Nothing reads the new outputs yet.** The S glyph family, the brand token and the
   Apple and Android files are generated and checked, but no client uses them until #537,
-  #538, #260 and the Android client adopt them. Today only the app icon is visibly
-  different: the regenerated Windows `.ico` and `.png` and the PWA's icons now draw the v7
-  mark.
+  #538, #260 and the Android client adopt them. Two things are visibly different
+  today. The regenerated Windows `.ico` and `.png` and the PWA's icons now draw the v7 mark.
+  And `icon-mark` / `AbIconMark` (from `design/icons/mark.svg`), which the PWA app bar and
+  the Windows title bar already draw, now show the S scaled down from the 48 grid; #537 and
+  #538 switch them to the native 20 px cut.
 - **Working and delegating** differ mainly by the lower gate being lit. At 16 px in dark,
   that difference is small. The §2.2 word beside the glyph carries it.
 - **macOS 16 and 32 px** draw the display mark scaled. A native cut for the Apple 16 pt grid
