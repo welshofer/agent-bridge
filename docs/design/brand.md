@@ -461,7 +461,8 @@ before-and-after boards show the target:
 - [ ] The GitHub App's display name is "Slipgates (dev)".
 - [ ] Release notes and the docs' product name follow §3.1. Code identifiers, commands and
   paths in the docs keep their real names (§3.3).
-- [ ] The repository's social preview uses the lockup, once T and D are decided.
+- [ ] The repository's social preview uses the lockup (§7): Inter Tight SemiBold until Slipgates Sans
+  (#544) ships, with no descriptor.
 - [ ] No unlaunched address appears.
 
 ### macOS (#260)
