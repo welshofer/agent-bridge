@@ -67,6 +67,33 @@ test('a surface without a high-contrast mapping is refused rather than left to t
   assert.throws(() => generate(root), /surface\.windows\.hc\.card is missing/);
 });
 
+test('a rename is one change to the brand token, reaching the Windows app and host, the PWA, Apple and Android', () => {
+  const root = copy('brand');
+  const tokens = JSON.parse(read(root, 'design/tokens.json'));
+  tokens.brand = { name: 'Gatehouse', shortName: 'Gatehouse', supportEmail: 'help@example.org' };
+  writeFileSync(path.join(root, 'design/tokens.json'), JSON.stringify(tokens));
+  const brandFiles = ['src/AgentBridge.Host.Core/DesignBrand.cs', 'pwa/design/brand.js', 'design/apple/Brand.swift', 'design/android/values/brand.xml'];
+  assert.deepEqual(staleFiles(root).sort(), [...brandFiles, XAML].sort());
+  const out = generate(root);
+  assert.match(out['src/AgentBridge.Host.Core/DesignBrand.cs'], /public const string Name = "Gatehouse";/);
+  assert.match(out['pwa/design/brand.js'], /supportEmail: 'help@example\.org',/);
+  assert.match(out['design/apple/Brand.swift'], /public static let shortName = "Gatehouse"/);
+  assert.match(out['design/android/values/brand.xml'], /<string name="brand_name" translatable="false">Gatehouse<\/string>/);
+  assert.match(out[XAML], /<x:String x:Key="AbBrandName">Gatehouse<\/x:String>/);
+});
+
+test('a brand short name a home screen would clip, a value needing escaping, or a malformed address is refused', () => {
+  const root = copy('badbrand');
+  const tokens = JSON.parse(read(root, 'design/tokens.json'));
+  const attempt = (b) => {
+    writeFileSync(path.join(root, 'design/tokens.json'), JSON.stringify({ ...tokens, brand: { ...tokens.brand, ...b } }));
+    return () => generate(root);
+  };
+  assert.throws(attempt({ shortName: 'Slipgates Desktop' }), /a home screen shows 12/);
+  assert.throws(attempt({ name: 'Slip "gates"' }), /would need escaping/);
+  assert.throws(attempt({ supportEmail: 'support.slipgates.com' }), /not an address/);
+});
+
 // --- the app's resources, read as the XAML they are ---
 
 const xaml = parseXml(read(repoRoot, XAML), XAML, { text: true });

@@ -4,7 +4,7 @@
 // the app can check at run time that every one of them resolves in every theme.
 
 import { toXamlColor } from './color.mjs';
-import { SYSTEM_COLORS, roleTokens, surfaceTokens, monoFamilies, monoFont, radii, spaces, accentShades, hyperlinkTokens, layoutSizes, typeRamp, inlineMono, inlineMonoSizes, motion, xamlCase } from './tokens.mjs';
+import { SYSTEM_COLORS, roleTokens, surfaceTokens, monoFamilies, monoFont, radii, spaces, accentShades, hyperlinkTokens, layoutSizes, typeRamp, inlineMono, inlineMonoSizes, motion, xamlCase, brand } from './tokens.mjs';
 import { MOVING_CLASSES, formatCommands, fmt } from './svg.mjs';
 
 const pascal = (s) => s.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');
@@ -145,6 +145,12 @@ ${accent.length ? `
          the system accent take it instead of the person's Windows accent. High contrast ignores it. -->
 ${accent.map((a) => `    <Color x:Key="${a.key}">${toXamlColor(a.value)}</Color>`).join('\n')}
 ` : ''}
+    <!-- The product's name and contact (docs/design/brand.md, The name), for markup:
+         {StaticResource AbBrandName}. Code reads AgentBridge.Host.Core.DesignBrand. -->
+    <x:String x:Key="AbBrandName">${brand(tokens).name}</x:String>
+    <x:String x:Key="AbBrandShortName">${brand(tokens).shortName}</x:String>
+    <x:String x:Key="AbBrandSupportEmail">${brand(tokens).supportEmail}</x:String>
+
     <!-- The monospace (docs/design/ui.md §4.1): the bundled font, then the fallback stack. -->
     <FontFamily x:Key="MonoFontFamily">${monoFamilies(tokens, 'xaml')}</FontFamily>
     <!-- Inline mono beside Segoe UI Variable (docs/design/ui.md §4.2): WinUI has no

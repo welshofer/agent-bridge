@@ -1,6 +1,6 @@
 // Draws the app icon's rasters (design/README.md, "App icon") without a browser or a native
-// library: the icon is only rounded squares and circles, filled or stroked, so each is a
-// signed distance and every pixel is 4×4 samples of them. Only +, -, ×, ÷ and sqrt, which IEEE
+// library: the icon is only rounded squares and circles, filled or stroked, and filled paths of
+// lines and cubics, so each is a signed distance and every pixel is 4×4 samples of them. Only +, -, ×, ÷ and sqrt, which IEEE
 // rounds exactly, so the same pixels come out on every machine and CI can compare them.
 //
 // Also PNG and ICO, written and read: a staleness check compares pixels, never compressed
@@ -26,10 +26,75 @@ function circleDistance(px, py, s) {
   return Math.sqrt(dx * dx + dy * dy) - s.r;
 }
 
-// A shape, in the scene's grid units: { kind: 'rect', x, y, width, height, rx } or
-// { kind: 'circle', cx, cy, r }, painted { fill } or { stroke, strokeWidth } with an
-// { r, g, b } colour.
-function prepare(shape, k) {
+// A sample further than this from an edge is wholly in or out, so its distance needn't be exact.
+const NEAR = 0.5 / SAMPLES;
+
+// A path's edges in pixels: each cubic flattened to lines short enough (about 2 px) that the
+// chords stay within a hundredth of a pixel of the curve at any icon size.
+function pathEdges(commands, k) {
+  const edges = [];
+  let x = 0, y = 0, sx = 0, sy = 0;
+  const line = (x1, y1) => { if (x1 !== x || y1 !== y) { edges.push([x, y, x1, y1]); } x = x1; y = y1; };
+  for (const { c, p } of commands) {
+    const q = p.map((v) => v * k);
+    if (c === 'M') { if (x !== sx || y !== sy) { line(sx, sy); } x = sx = q[0]; y = sy = q[1]; }
+    else if (c === 'L') { line(q[0], q[1]); }
+    else if (c === 'Z') { line(sx, sy); }
+    else if (c === 'C') {
+      const [x0, y0] = [x, y];
+      const hull = Math.sqrt((q[0] - x0) ** 2 + (q[1] - y0) ** 2) + Math.sqrt((q[2] - q[0]) ** 2 + (q[3] - q[1]) ** 2) + Math.sqrt((q[4] - q[2]) ** 2 + (q[5] - q[3]) ** 2);
+      const n = Math.max(4, Math.ceil(hull / 2));
+      for (let i = 1; i <= n; i++) {
+        const t = i / n, u = 1 - t;
+        const a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t;
+        line(a * x0 + b * q[0] + d * q[2] + e * q[4], a * y0 + b * q[1] + d * q[3] + e * q[5]);
+      }
+    } else { throw new Error(`the rasterizer draws paths of M, L, C and Z only, not ${c}`); }
+  }
+  if (x !== sx || y !== sy) { line(sx, sy); }
+  return edges;
+}
+
+// Signed distance to a path filled by the nonzero rule: negative inside. Edges are bucketed by
+// pixel row, so a sample looks only at the few that cross its row or come within NEAR of it.
+function pathShape(commands, k, size) {
+  const edges = pathEdges(commands, k);
+  const rows = Array.from({ length: size }, () => []);
+  for (const e of edges) {
+    const lo = Math.max(0, Math.floor(Math.min(e[1], e[3]) - NEAR));
+    const hi = Math.min(size - 1, Math.floor(Math.max(e[1], e[3]) + NEAR));
+    for (let r = lo; r <= hi; r++) { rows[r].push(e); }
+  }
+  return { at: pathDistance, rows };
+}
+
+function pathDistance(px, py, s) {
+  const row = s.rows[Math.floor(py)] ?? [];
+  let winding = 0, best = NEAR * 2;
+  for (const [x0, y0, x1, y1] of row) {
+    if ((y0 <= py) !== (y1 <= py)) {
+      const cross = (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0);
+      if (y1 > y0 ? cross > 0 : cross < 0) { winding += y1 > y0 ? 1 : -1; }
+    }
+    if (px < Math.min(x0, x1) - best || px > Math.max(x0, x1) + best) { continue; }
+    const dx = x1 - x0, dy = y1 - y0, wx = px - x0, wy = py - y0;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? clamp01((wx * dx + wy * dy) / l2) : 0;
+    const ex = wx - t * dx, ey = wy - t * dy;
+    const dist = Math.sqrt(ex * ex + ey * ey);
+    if (dist < best) { best = dist; }
+  }
+  return winding !== 0 ? -best : best;
+}
+
+// A shape, in the scene's grid units: { kind: 'rect', x, y, width, height, rx },
+// { kind: 'circle', cx, cy, r } or { kind: 'path', commands } (filled only), painted { fill }
+// or { stroke, strokeWidth } with an { r, g, b } colour.
+function prepare(shape, k, size) {
+  if (shape.kind === 'path') {
+    if (shape.stroke) { throw new Error('the rasterizer fills paths; it does not stroke them'); }
+    return { ...pathShape(shape.commands, k, size), half: null, color: shape.fill };
+  }
   const s = shape.kind === 'rect'
     ? { at: roundedRectDistance, cx: (shape.x + shape.width / 2) * k, cy: (shape.y + shape.height / 2) * k, hw: (shape.width / 2) * k, hh: (shape.height / 2) * k, r: Math.min(shape.rx ?? 0, shape.width / 2, shape.height / 2) * k }
     : { at: circleDistance, cx: shape.cx * k, cy: shape.cy * k, r: shape.r * k };
@@ -41,7 +106,7 @@ function prepare(shape, k) {
 // The scene at size × size pixels: RGBA, 8 bits a channel, not premultiplied.
 export function render(scene, size) {
   const k = size / scene.grid;
-  const shapes = scene.shapes.map((s) => prepare(s, k));
+  const shapes = scene.shapes.map((s) => prepare(s, k, size));
   const out = Buffer.alloc(size * size * 4);
   const n = SAMPLES * SAMPLES;
   for (let y = 0; y < size; y++) {

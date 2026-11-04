@@ -6,9 +6,12 @@
 // Outputs: pwa/design/tokens.css and pwa/design/sprite.svg; the PWA's theme colours in
 // pwa/index.html and pwa/manifest.webmanifest; src/AgentBridge.App/Design/DesignResources.xaml
 // and DesignKeys.cs; and the layout sizes for the app's view models in
-// src/AgentBridge.App.Core/DesignLayout.cs. With them, the app icon (lib/app-icon.mjs):
-// design/app-icon/*.svg, pwa/icon.svg, pwa/icons/*.png, and the app's Assets/AgentBridge.ico
-// and AgentBridge.png, whose rasters are compared by their pixels. design/preview.png is drawn
+// src/AgentBridge.App.Core/DesignLayout.cs; the product's name and contact (lib/emit-brand.mjs)
+// as src/AgentBridge.Host.Core/DesignBrand.cs, pwa/design/brand.js, design/apple/Brand.swift and
+// design/android/values/brand.xml. With them, the app icon (lib/app-icon.mjs):
+// design/app-icon/*.svg, pwa/icon.svg, pwa/icons/*.png, the app's Assets/AgentBridge.ico and
+// AgentBridge.png, the Apple asset catalog in design/apple/Assets.xcassets (app icon and menu-bar
+// template) and the Android drawables in design/android, whose rasters are compared by their pixels. design/preview.png is drawn
 // by preview.mjs, which needs a browser.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -20,6 +23,7 @@ import { tokensCss, spriteSvg } from './lib/emit-pwa.mjs';
 import { designXaml, designKeysCs, designLayoutCs } from './lib/emit-xaml.mjs';
 import { toCssColor } from './lib/color.mjs';
 import { staleAppIcons, writeAppIcons } from './lib/app-icon.mjs';
+import { brandFiles } from './lib/emit-brand.mjs';
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -72,6 +76,7 @@ export function generate(root = repoRoot) {
     'src/AgentBridge.App/Design/DesignResources.xaml': designXaml(tokens, glyphs, icons),
     'src/AgentBridge.App/Design/DesignKeys.cs': designKeysCs(tokens, glyphs, icons),
     'src/AgentBridge.App.Core/DesignLayout.cs': designLayoutCs(tokens),
+    ...brandFiles(tokens),
   };
 }
 
