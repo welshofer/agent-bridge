@@ -50,6 +50,13 @@ The Mac UI tests use a debug fixture with simulated dictation. They check a comp
 
 ## iPhone and iPad fixture checks
 
+On an iPad with a keyboard, cold-launch the app and open Settings from the
+sidebar with Command–Comma. Close it and use the gear. Each route should
+open a single sheet. On iPhone, type one character into an empty reply,
+delete it and type again. Send should enable, disable and re-enable without
+submitting the draft. These checks exercise keyboard shortcut lookup both
+at launch and while editing.
+
 The simulator UI tests cover the widget destinations, a count-only Live Activity, renaming, dictation, and switching sessions with an unsent draft. Queue and dictation responses can be simulated. Permission checks are separate from simulated transcription.
 
 The queue fixture declines usage reports. The session must stay connected when the host refuses an optional report subscription.

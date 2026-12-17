@@ -3,6 +3,26 @@
 
     @MainActor
     final class SessionGlanceTests: XCTestCase {
+        func testColdLaunchOpensOneSettingsSheetFromTheKeyboardAndGear() {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-fixture", "--preview-empty"]
+            app.launch()
+            let gear = app.descendants(matching: .any)["connection.open"].firstMatch
+            XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            let settings = app.navigationBars["Settings"]
+            app.typeKey(",", modifierFlags: .command)
+            XCTAssertTrue(settings.waitForExistence(timeout: 6))
+            app.buttons["Done"].tap()
+            XCTAssertTrue(settings.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            gear.tap()
+            XCTAssertTrue(settings.waitForExistence(timeout: 6))
+            app.buttons["Done"].tap()
+            XCTAssertTrue(settings.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(app.state, .runningForeground)
+        }
+
         func testAppearanceChangesPersistWhenReopeningConnectionSettings() {
             continueAfterFailure = false
             let app = XCUIApplication()
@@ -388,6 +408,29 @@
             selectSession("preview-build")
             XCTAssertTrue(send.wait(for: \.isHittable, toEqual: true, timeout: 8))
             assertPendingOnly()
+        }
+
+        func testTheFirstKeystrokeEnablesSendWithoutLosingTheDraft() {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-fixture", "--preview-chat"]
+            app.launch()
+            let input = app.descendants(matching: .any)["conversation.input"].firstMatch
+            let send = app.buttons["conversation.send"]
+            XCTAssertTrue(input.wait(for: \.isHittable, toEqual: true, timeout: 15))
+            XCTAssertTrue(send.waitForExistence(timeout: 5))
+            XCTAssertFalse(send.isEnabled)
+            input.tap()
+            // A key event exercises UIKit's shortcut lookup before it edits the field.
+            input.typeKey("7", modifierFlags: [])
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            XCTAssertEqual(input.value as? String, "7")
+            input.typeText(XCUIKeyboardKey.delete.rawValue)
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+            input.typeText("8")
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            XCTAssertEqual(input.value as? String, "8")
+            XCTAssertEqual(app.state, .runningForeground)
         }
 
         func testComposerTargetsRemainSeparateAndReachableWhileEditing() {

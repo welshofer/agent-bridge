@@ -342,7 +342,6 @@ struct SessionWorkbench: View {
         #endif
         .sheet(item: $renameDraft) { RenameSessionView(draft: $0) }
         #if os(iOS)
-            .focusedSceneValue(\.showPreferences) { openConnection(direct: false) }
             .sheet(isPresented: $showingConnection) { ConnectionView(store: store, openConnection: startAtConnection) }
         #endif
             .sheet(isPresented: $showingMachines) { MachinesView(store: store) }
@@ -613,9 +612,14 @@ struct SessionWorkbench: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .help("Settings… (⌘,)")
-        .accessibilityHint("Open Settings")
-        .accessibilityIdentifier("connection.open")
+        #if os(iOS)
+            // Inserting a scene command after .appSettings can abort iPadOS
+            // while UIKit builds its launch menu. Let the gear own the shortcut.
+            .keyboardShortcut(",", modifiers: .command)
+        #endif
+            .help("Settings… (⌘,)")
+            .accessibilityHint("Open Settings")
+            .accessibilityIdentifier("connection.open")
     }
 
     private var notices: some View {
