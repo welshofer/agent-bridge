@@ -68,6 +68,8 @@ final class BridgeStore {
     @ObservationIgnored private var signInGeneration = UUID()
     @ObservationIgnored private var hostRelays: [String: ObjectIdentifier] = [:]
 
+    var followingRelay: Bool { relayTask != nil }
+
     var isLive: Bool {
         hosts.contains { $0.isLive }
     }
@@ -175,11 +177,12 @@ final class BridgeStore {
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-fixture") {
                 isFixture = true
+                if ProcessInfo.processInfo.arguments.contains("--preview-empty") { return }
                 let fixture = PreviewHost()
                 let host = HostStore(id: "preview", name: "Demo machine", isLocal: false) { await fixture.connect() }
                 hosts = [host]
                 host.start()
-                selectedSessionID = "preview:preview-review"
+                selectedSessionID = ProcessInfo.processInfo.arguments.contains("--preview-chat") ? "preview:preview-build" : "preview:preview-review"
                 return
             }
         #endif

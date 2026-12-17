@@ -6,16 +6,23 @@ import Testing
 private actor ReplyDraftHost {
     enum Delivery { case immediate, held, loseFirst }
     let delivery: Delivery
+    let capabilities: [String]
+    let readOnly: Bool
     let instance: String
     private(set) var launches = 0
     let messages = AsyncThrowingStream<BridgeEnvelope, any Error>.makeStream()
     private(set) var replyRequests: [BridgeRequest] = []
+    private(set) var queueReads: [BridgeRequest] = []
     private var pending: CheckedContinuation<JSONValue, Never>?
     private var sequence = 0
 
-    init(_ delivery: Delivery = .immediate, instance: String = "run-1") {
-        self.delivery = delivery
+    init(_ delivery: Delivery = .immediate, instance: String = "run-1", capabilities: [String] = ["sessions.read", "sessions.reply", "sessions.answer", "sessions.attach", "sessions.launch", "sessions.stop"],
+         readOnly: Bool = false)
+    {
         self.instance = instance
+        self.delivery = delivery
+        self.capabilities = capabilities
+        self.readOnly = readOnly
     }
 
     func transport() -> HostTransport {
@@ -42,14 +49,22 @@ private actor ReplyDraftHost {
         ]))
     }
 
+    func markEnding() throws {
+        try event("session.upsert", data: .object([
+            "id": .string("s1"), "agent": .string("codex"), "status": .string("ending"),
+        ]))
+    }
+
     private func send(_ request: BridgeRequest) async throws -> BridgeEnvelope {
         let result: JSONValue
         switch request.op {
         case "hello":
+            var machine: [String: JSONValue] = ["id": .string("fixture"), "name": .string("Fixture"), "instance": .string(instance)]
+            if readOnly { machine["readOnly"] = .string("Read only") }
             result = .object([
                 "protocol": .number(1),
-                "capabilities": .array(["sessions.read", "sessions.reply", "sessions.answer", "sessions.stop", "sessions.launch", "sessions.attach"].map(JSONValue.string)),
-                "machine": .object(["id": .string("fixture"), "name": .string("Fixture"), "instance": .string(instance)]),
+                "capabilities": .array(capabilities.map(JSONValue.string)),
+                "machine": .object(machine),
             ])
         case "session.launch":
             launches += 1
@@ -57,6 +72,16 @@ private actor ReplyDraftHost {
             result = .object(["outcome": .string("started")])
         case "session.stop" where delivery == .held:
             result = await withCheckedContinuation { pending = $0 }
+        case "session.get" where request.data["include"]?.string == "queue":
+            queueReads.append(request)
+            let rows: [JSONValue] = replyRequests.prefix(1).map { reply in
+                .object(["request": reply.data["request"] ?? .null, "preview": .string("Status?"),
+                         "queuedAt": .string("2026-12-15T15:10:29.4511242-08:00")])
+            }
+            result = .object(["id": .string("s1"), "queue": .object([
+                "available": .bool(true), "durable": .bool(true), "truncated": .bool(false),
+                "count": .number(Double(rows.count)), "messages": .array(rows),
+            ])])
         case "session.reply":
             replyRequests.append(request)
             if delivery == .loseFirst, replyRequests.count == 1 {
@@ -104,6 +129,131 @@ private actor ReplyDraftHost {
     host.start()
     try await awaitDraftState { host.isLive && host.sessions.count == 1 }
     return host
+}
+
+@MainActor @Test(arguments: ["delivered", "queued", "unconfirmed", "busy", "refused", "stale", "future-outcome"])
+func sendingReservesTheSlotImmediatelyAndCleansOnlyConsumedDraftContent(outcome: String) async throws {
+    let fixture = ReplyDraftHost(.held)
+    let host = try await connectedDraftHost(fixture)
+    defer { host.stop() }
+    let sent = UUID(), later = UUID()
+    host.replyDrafts["s1"] = "Continue"
+    host.attachmentDrafts["s1"] = [(sent, "first.txt")]
+    try host.sendDraft(sessionID: "s1", connection: host.connectionID)
+    #expect(host.attempts["session:s1"]?.isSending == true)
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: host.connectionID) }
+    try await awaitDraftState { await fixture.isPending }
+    host.replyDrafts["s1", default: ""] += " with tests"
+    host.attachmentDrafts["s1", default: []].append((later, "second.txt"))
+    await fixture.finish(outcome)
+    try await awaitDraftState { host.attempts["session:s1"]?.isSending == false }
+    #expect(await fixture.replyRequests.count == 1)
+    let accepted = outcome == "delivered" || outcome == "queued"
+    #expect(host.replyDrafts["s1"] == (accepted ? "with tests" : "Continue with tests"))
+    let consumed = accepted || outcome == "unconfirmed"
+    #expect(host.attachmentDrafts["s1"]?.map(\.0) == (consumed ? [later] : [sent, later]))
+    if outcome == "unconfirmed" {
+        #expect(host.attempts["session:s1"]?.canRetry == false)
+        #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: host.connectionID) }
+    }
+}
+
+@MainActor @Test func retryReusesTheAttachmentOnlyRequestAndCleansUpWithoutAComposer() async throws {
+    let fixture = ReplyDraftHost(.loseFirst)
+    let host = try await connectedDraftHost(fixture)
+    defer { host.stop() }
+    let sent = UUID(), later = UUID()
+    host.attachmentDrafts["s1"] = [(sent, "first.txt")]
+    try host.sendDraft(sessionID: "s1", connection: host.connectionID)
+    try await awaitDraftState { host.attempts["session:s1"]?.canRetry == true }
+    #expect(host.attachmentDrafts["s1"]?.map(\.0) == [sent])
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: host.connectionID) }
+    host.attachmentDrafts["s1", default: []].append((later, "second.txt"))
+    host.replyDrafts["s1"] = "New message"
+    await host.retry("session:s1")
+    let requests = await fixture.replyRequests
+    try #require(requests.count == 2)
+    #expect(requests[0].data == requests[1].data)
+    #expect(requests[0].data["request"]?.string.flatMap(UUID.init(uuidString:)) != nil)
+    #expect(requests[0].data["attachments"] == .array([.object(["id": .string(sent.uuidString.lowercased())])]))
+    #expect(host.attachmentDrafts["s1"]?.map(\.0) == [later])
+    #expect(host.replyDrafts["s1"] == "New message")
+}
+
+@MainActor @Test func invalidOrStaleDraftsNeverReserveTheSession() async throws {
+    let fixture = ReplyDraftHost()
+    let host = try await connectedDraftHost(fixture)
+    defer { host.stop() }
+    let connection = host.connectionID
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: connection) }
+    host.replyDrafts["s1"] = "Continue"
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: UUID()) }
+    let file = (UUID(), "file.txt")
+    host.attachmentDrafts["s1"] = [file, file]
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: connection) }
+    host.attachmentDrafts["s1"] = [file]
+    try await fixture.askQuestion()
+    try await awaitDraftState { host.sessions.first?.question != nil }
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: connection) }
+    try await fixture.markEnding()
+    try await awaitDraftState { host.sessions.first?.status == "ending" }
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: connection) }
+    host.replyDrafts["missing"] = "Continue"
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "missing", connection: connection) }
+    #expect(host.replyDrafts["s1"] == "Continue")
+    #expect(host.attachmentDrafts["s1"]?.map(\.0) == [file.0])
+    #expect(host.attempts.isEmpty)
+    #expect(await fixture.replyRequests.isEmpty)
+}
+
+@MainActor @Test func unavailableActionsLeaveDraftsUnsent() async throws {
+    for fixture in [ReplyDraftHost(readOnly: true), ReplyDraftHost(capabilities: ["sessions.read"]),
+                    ReplyDraftHost(capabilities: ["sessions.read", "sessions.reply"])]
+    {
+        let host = try await connectedDraftHost(fixture)
+        defer { host.stop() }
+        host.replyDrafts["s1"] = "Continue"
+        if host.can("sessions.reply") {
+            host.attachmentDrafts["s1"] = [(UUID(), "file.txt")]
+        }
+        #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: host.connectionID) }
+        #expect(host.attempts.isEmpty)
+        #expect(host.replyDrafts["s1"] == "Continue")
+        #expect(await fixture.replyRequests.isEmpty)
+    }
+}
+
+@MainActor @Test func aQueuedReplyUnlocksTheComposerWithoutResendingTheAcceptedMessage() async throws {
+    let fixture = ReplyDraftHost(.held)
+    let host = try await connectedDraftHost(fixture)
+    defer { host.stop() }
+    let slot = "session:s1"
+    host.replyDrafts["s1"] = "Status?"
+    try host.sendDraft(sessionID: "s1", connection: host.connectionID)
+    try await awaitDraftState { await fixture.isPending }
+    await fixture.finish("queued")
+    try await awaitDraftState { host.attempts[slot]?.isSending == false }
+    let receipt = try #require(host.attempts[slot])
+    #expect(!receipt.uncertain)
+    #expect(!receipt.canRetry)
+    #expect(host.replyDrafts["s1"] == "")
+    await host.retry(slot)
+    #expect(await fixture.replyRequests.count == 1)
+    host.replyDrafts["s1"] = "Next question"
+    try host.sendDraft(sessionID: "s1", connection: host.connectionID)
+    try await awaitDraftState { host.attempts[slot]?.isSending == false }
+    #expect(await fixture.replyRequests.map { $0.data["text"]?.string } == ["Status?", "Next question"])
+    #expect(host.attempts[slot]?.operation.requestID != receipt.operation.requestID)
+    #expect(host.replyQueues["s1"]?.messages.map(\.text) == ["Status?"])
+    await host.refreshQueue(session: "s1")
+    await host.refreshQueue(session: "other")
+    #expect(await fixture.queueReads.map(\.data) == [["id": .string("s1"), "include": .string("queue")]])
+    #expect(host.replyQueues["s1"]?.count == 1)
+    let acceptedID = try #require(receipt.operation.requestID)
+    #expect(host.replyQueues["s1"]?.messages.map(\.id) == [acceptedID])
+    #expect(host.replyQueues["s1"]?.messages.first?.preview == false)
+    #expect(host.replyQueues["other"] == nil)
+    #expect(await fixture.replyRequests.count == 2)
 }
 
 @MainActor @Test func deliveredReplyRemovesOnlyItsPrefixWithoutAnOpenEditor() async throws {
@@ -318,4 +468,49 @@ func replyReceiptsSettleWithoutReplayAndLeaveTheSessionAvailable(outcome: String
     #expect(receipt.queuedReplyMessage == "Queued, delivered to its inbox.")
     receipt.result = .object(["outcome": .string("unconfirmed"), "stage": .string("queued")])
     #expect(receipt.queuedReplyMessage == nil)
+}
+
+@MainActor @Test func closedReplyDraftLosesOnlyFilesOnTransportFailure() async throws {
+    let peer = ReplyDraftHost()
+    let host = try await connectedDraftHost(peer)
+    defer { host.stop() }
+    let old = host.connectionID
+    let file = UUID()
+    host.replyDrafts["s1"] = "Review"
+    host.setReplyAttachments([(file, "saved")], for: "s1", on: old)
+    #expect(host.replyAttachments(for: "s1", on: old).first?.0 == file)
+    await peer.close()
+    try await awaitDraftState { host.connectionID != old }
+    #expect(host.attachmentDrafts.isEmpty)
+    #expect(host.needsReattachment.contains("s1"))
+    let replacement = ReplyDraftHost()
+    host.reconnect { await replacement.transport() }
+    try await awaitDraftState { host.isLive }
+    #expect(host.replyDrafts["s1"] == "Review")
+    #expect(host.needsReattachment.contains("s1"))
+    let fresh = UUID()
+    host.setReplyAttachments([(fresh, "new")], for: "s1", on: host.connectionID)
+    host.setReplyAttachments([(file, "stale")], for: "s1", on: old)
+    #expect(host.replyAttachments(for: "s1", on: old).isEmpty)
+    #expect(host.replyAttachments(for: "s1", on: host.connectionID).first?.0 == fresh)
+    #expect(!host.needsReattachment.contains("s1"))
+    #expect(throws: BridgeOperationError.self) { try host.sendDraft(sessionID: "s1", connection: old) }
+    #expect(host.attempts["session:s1"] == nil)
+    #expect(await replacement.replyRequests.isEmpty)
+}
+
+@MainActor @Test func deliveredReplyClearsOnlySubmittedFilesEvenWithoutAnEditor() async throws {
+    let peer = ReplyDraftHost(.held)
+    let host = try await connectedDraftHost(peer)
+    defer { host.stop() }
+    let connection = host.connectionID
+    let file = UUID()
+    let later = UUID()
+    host.setReplyAttachments([(file, "saved")], for: "s1", on: connection)
+    try host.sendDraft(sessionID: "s1", connection: connection)
+    try await awaitDraftState { await peer.isPending }
+    host.setReplyAttachments([(file, "saved"), (later, "later")], for: "s1", on: connection)
+    await peer.finish()
+    try await awaitDraftState { host.attempts["session:s1"]?.isSending == false }
+    #expect(host.replyAttachments(for: "s1", on: connection).map(\.0) == [later])
 }

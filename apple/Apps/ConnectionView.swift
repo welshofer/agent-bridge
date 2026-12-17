@@ -8,11 +8,14 @@ import SwiftUI
 struct ConnectionView: View {
     @Bindable var store: BridgeStore
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+        @Environment(SessionGlances.self) private var glances
+    #endif
     @State private var relayAddress: String
     @State private var deviceName: String
     @State private var profile: String
     @State private var copiedCode = false
-    @AppStorage("bridge.reading.showDetails") private var showDetails = true
+    @AppStorage(AppAppearance.preference) private var appearance = AppAppearance.system.rawValue
 
     init(store: BridgeStore) {
         self.store = store
@@ -85,13 +88,30 @@ struct ConnectionView: View {
                 Section {
                     NavigationLink { SettingsNotificationsView(notifications: store.notifications) } label: { Label("Notifications", systemImage: "bell") }
                 }
-                Section("Reading") {
-                    Toggle("Show reasoning and tool history", isOn: $showDetails)
-                }
+                #if os(iOS)
+                    Section {
+                        let feed = SessionFeed(store)
+                        Button(glances.following ? "End Live Activity" : "Start Live Activity", systemImage: "waveform.circle") {
+                            dismiss()
+                            Task { await glances.toggle(feed) }
+                        }
+                        .disabled(!glances.following && (feed.counts?.total ?? 0) == 0)
+                        Text("Add Slipgates from the widget gallery on your Home Screen or Lock Screen. Tap the widget to open waiting questions or see all sessions.")
+                    } header: {
+                        Text("Widgets & Live Activities")
+                    } footer: {
+                        Text("Only session counts and the update time are shared. Counts refresh while the app is open and expire after five minutes. Start a Live Activity when sessions are connected.")
+                    }
+                #endif
+                AppearanceSettings()
+                ReadingSettings()
                 #if os(macOS)
                     MacLoginItemView().disabled(store.isFixture)
                 #endif
                 Section("About Agent Bridge") {
+                    if let privacy = URL(string: "https://slipgates.com/privacy") {
+                        Link("Slipgates Privacy Notice", destination: privacy)
+                    }
                     if let version = bundleValue("CFBundleShortVersionString") {
                         LabeledContent("Version", value: version)
                     }
@@ -122,8 +142,9 @@ struct ConnectionView: View {
             .navigationTitle("Connection")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .preferredColorScheme(AppAppearance.saved(appearance).scheme)
         #if os(macOS)
-        .frame(minWidth: 480, idealWidth: 540, minHeight: 560, idealHeight: 700)
+            .frame(minWidth: 480, idealWidth: 540, minHeight: 560, idealHeight: 700)
         #endif
     }
 

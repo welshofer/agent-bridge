@@ -3,7 +3,6 @@ import SwiftUI
 
 struct SessionActions: View {
     let sessionID: String
-    let store: BridgeStore
     @Bindable var host: HostStore
     @Environment(\.dismiss) private var dismiss
     @State private var values: [String: JSONValue] = [:]
@@ -12,13 +11,6 @@ struct SessionActions: View {
     @State private var loadedQuestionID: String?
     @State private var stopConfirmation: BridgeStopConfirmation?
     @State private var stopConnection: UUID?
-    @State private var confirmResend = false
-    @State private var uploading = false
-    @State private var attachments: [(UUID, String)] = []
-
-    private var replyText: Binding<String> {
-        Binding(get: { host.replyDrafts[sessionID] ?? "" }, set: { host.replyDrafts[sessionID] = $0 })
-    }
 
     private var session: BridgeSession? {
         host.sessions.first { $0.id == sessionID }
@@ -40,7 +32,7 @@ struct SessionActions: View {
     private var stopAttempt: MutationAttempt? { host.attempts[stopSlot] }
 
     private var busy: Bool {
-        attempt?.isSending == true || stopAttempt?.isSending == true || uploading
+        attempt?.isSending == true || stopAttempt?.isSending == true
     }
 
     private var deliveryBlocked: Bool {
@@ -68,29 +60,6 @@ struct SessionActions: View {
                 }
                 if let question {
                     questionSection(question)
-                } else if host.can("sessions.reply"), session != nil {
-                    Section("Reply") {
-                        TextField("Message", text: replyText, axis: .vertical).lineLimit(3 ... 12)
-                            .disabled(busy)
-                        AttachmentComposer(store: store, host: host, attachments: $attachments,
-                                           disabled: attempt?.isSending == true || stopAttempt?.isSending == true || deliveryBlocked) { uploading = $0 }
-                        Button("Send Reply", systemImage: "paperplane") {
-                            if host.repeatsUnconfirmedReply(replyText.wrappedValue, sessionID: sessionID) {
-                                confirmResend = true
-                            } else {
-                                sendReply()
-                            }
-                        }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(busy || deliveryBlocked || !host.isLive || replyText.wrappedValue.isEmpty && attachments.isEmpty)
-                        .confirmationDialog("Send this reply again?", isPresented: $confirmResend, titleVisibility: .visible) {
-                            Button("Send Again") { sendReply() }
-                        } message: {
-                            Text("Your previous reply may already be in the conversation.")
-                        }
-                    }
-                } else if question == nil, session != nil {
-                    Section { Text("This machine does not offer remote replies.").foregroundStyle(.secondary) }
                 }
                 if host.can("sessions.stop"), session != nil {
                     Section("End session") {
@@ -110,11 +79,9 @@ struct SessionActions: View {
             .navigationTitle(question == nil ? "Session actions" : "Answer question")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(busy) } }
             .interactiveDismissDisabled(busy)
-            .onAppear { resetQuestion(); attachments = host.attachmentDrafts[sessionID] ?? []; removeSubmittedReplyAttachments() }
-            .onChange(of: attachments.map(\.0)) { host.attachmentDrafts[sessionID] = attachments }
-            .onChange(of: attempt?.result) { removeSubmittedReplyAttachments() }
+            .onAppear { resetQuestion() }
             .onChange(of: question?.id) { resetQuestion() }
-            .onChange(of: host.connectionID) { stopConfirmation = nil; confirmResend = false; attachments = [] }
+            .onChange(of: host.connectionID) { stopConfirmation = nil }
         }
         #if os(macOS)
         .frame(minWidth: 480, idealWidth: 600, minHeight: 480, idealHeight: 680)
@@ -142,7 +109,8 @@ struct SessionActions: View {
             }
             if attempt.uncertain {
                 MutationRecovery(host: host, slot: slot, attempt: attempt) {
-                    removeFiles(attempt.submittedFiles)
+                    let used = attempt.submittedFiles
+                    host.attachmentDrafts[sessionID]?.removeAll { used.contains($0.0) }
                 }.disabled(busy)
             }
         }
@@ -194,33 +162,6 @@ struct SessionActions: View {
                                                 values: values, text: question.fields.isEmpty ? answerText : nil, capabilities: host.capabilities, sessionAgent: session.agent)
             Task { await host.perform(operation, slot: slot) }
         } catch { self.error = BridgeShownError.sentence(for: error) }
-    }
-
-    private func sendReply() {
-        do {
-            guard !busy, !deliveryBlocked, host.can("sessions.reply"), let session else { return }
-            let operation = try BridgeSessionOperations.reply(sessionID: sessionID, text: replyText.wrappedValue, attachments: attachments.map(\.0),
-                                                              hasQuestion: session.question != nil, capabilities: host.capabilities)
-            let connection = host.connectionID
-            Task {
-                guard host.connectionID == connection else { return }
-                await host.perform(operation, slot: slot, consumesReplyDraft: true)
-                guard host.attempts[slot]?.operation.requestID == operation.requestID else { return }
-                removeSubmittedReplyAttachments()
-            }
-        } catch { self.error = BridgeShownError.sentence(for: error) }
-    }
-
-    private func removeSubmittedReplyAttachments() {
-        guard let attempt, attempt.operation.op == "session.reply", let result = attempt.result,
-              ["delivered", "queued", "unconfirmed"].contains(result["outcome"]?.string ?? "") else { return }
-        removeFiles(attempt.submittedFiles)
-    }
-
-    private func removeFiles(_ used: Set<UUID>) {
-        guard !used.isEmpty else { return }
-        attachments.removeAll { used.contains($0.0) }
-        host.attachmentDrafts[sessionID]?.removeAll { used.contains($0.0) }
     }
 
     private func stop(_ confirmation: BridgeStopConfirmation?) {

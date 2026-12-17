@@ -35,6 +35,11 @@ struct MutationAttempt {
         return result != nil || now >= retryDeadline || (liveInstance != nil && liveInstance != hostInstance)
     }
 
+    var delivery: BridgeDeliveryResult? {
+        guard let result, operation.op == "session.reply" || operation.op == "session.answer" else { return nil }
+        return BridgeDeliveryResult(json: result, isReply: operation.op == "session.reply")
+    }
+
     var queuedReplyMessage: String? {
         guard operation.op == "session.reply", result?["outcome"]?.string == "queued" else { return nil }
         return result?["reason"]?.string?.hasPrefix("inbox:") == true
@@ -82,8 +87,20 @@ final class HostStore: Identifiable {
     private(set) var isConnecting = false
     private(set) var status = "Not connected"
     private(set) var discoveryHold: String?
-    private(set) var connectionID = UUID()
+    private(set) var connectionID = UUID() {
+        didSet {
+            // Automatic retries also replace the channel, even with the editor closed.
+            for (key, files) in attachmentDrafts where !key.hasPrefix("launch:") && !files.isEmpty {
+                needsReattachment.insert(key)
+            }
+            attachmentDrafts.removeAll()
+        }
+    }
+
+    private(set) var needsReattachment = Set<String>()
     private(set) var attempts: [String: MutationAttempt] = [:]
+    private(set) var replyQueues: [String: ReplyQueue] = [:]
+    @ObservationIgnored private var queueReads: [String: UUID] = [:]
     var replyDrafts: [String: String] = [:]
     var attachmentDrafts: [String: [(UUID, String)]] = [:]
     var onSessionsChanged: (@MainActor ([BridgeSession], [BridgeSession], Bool) -> Void)?
@@ -163,6 +180,18 @@ final class HostStore: Identifiable {
         start()
     }
 
+    func replyAttachments(for session: String, on connection: UUID) -> [(UUID, String)] {
+        connection == connectionID ? attachmentDrafts[session] ?? [] : []
+    }
+
+    func setReplyAttachments(_ files: [(UUID, String)], for session: String, on connection: UUID) {
+        guard connection == connectionID else { return }
+        attachmentDrafts[session] = files.isEmpty ? nil : files
+        if !files.isEmpty {
+            needsReattachment.remove(session)
+        }
+    }
+
     /// Keep stop receipts separate so ending a session never loses a reply's retry identity.
     /// An in-flight action still serializes both slots, even for a notification or another window.
     func blockedByOtherAction(_ operation: BridgeOperation) -> Bool {
@@ -176,13 +205,44 @@ final class HostStore: Identifiable {
         }
     }
 
-    func perform(_ operation: BridgeOperation, slot: String, consumesReplyDraft: Bool = false) async {
+    func sendDraft(sessionID: String, connection: UUID, allowRepeat: Bool = false) throws {
+        guard connection == connectionID, isLive else {
+            throw BridgeOperationError("The connection changed. Check the session before sending.")
+        }
+        guard readOnlyReason == nil else { throw BridgeOperationError("This machine is read-only.") }
+        guard let session = sessions.first(where: { $0.id == sessionID }), session.status != "ending" else {
+            throw BridgeOperationError("This session is no longer available.")
+        }
+        let text = replyDrafts[sessionID] ?? ""
+        guard allowRepeat || !repeatsUnconfirmedReply(text, sessionID: sessionID) else {
+            throw BridgeOperationError("Check the conversation before sending the same text again.")
+        }
+        let operation = try BridgeSessionOperations.reply(
+            sessionID: sessionID, text: text,
+            attachments: attachmentDrafts[sessionID]?.map(\.0) ?? [],
+            hasQuestion: session.question != nil, capabilities: capabilities
+        )
+        let slot = "session:\(sessionID)"
+        guard reserve(operation, slot: slot, consumesReplyDraft: true) else {
+            throw BridgeOperationError("Check the previous action before sending again.")
+        }
+        // Reserve before a second press can run. Delivery belongs to the host even
+        // if the composer disappears or the user switches to another session.
+        Task { await self.deliver(slot, onlyOn: connection) }
+    }
+
+    private func reserve(_ operation: BridgeOperation, slot: String, consumesReplyDraft: Bool) -> Bool {
         if operation.op == "session.stop" {
-            guard let id = operation.data["id"]?.string, slot == "stop:\(id)" else { return }
+            guard let id = operation.data["id"]?.string, slot == "stop:\(id)" else { return false }
         }
         guard isLive, readOnlyReason == nil, attempts[slot]?.isSending != true, attempts[slot]?.uncertain != true,
-              !blockedByOtherAction(operation) else { return }
+              !blockedByOtherAction(operation) else { return false }
         attempts[slot] = MutationAttempt(operation: operation, hostInstance: instance, consumesReplyDraft: consumesReplyDraft)
+        return true
+    }
+
+    func perform(_ operation: BridgeOperation, slot: String, consumesReplyDraft: Bool = false) async {
+        guard reserve(operation, slot: slot, consumesReplyDraft: consumesReplyDraft) else { return }
         await deliver(slot)
     }
 
@@ -213,19 +273,89 @@ final class HostStore: Identifiable {
         attempts["launch"]?.error = nil
     }
 
-    private func deliver(_ slot: String) async {
+    private func deliver(_ slot: String, onlyOn connection: UUID? = nil) async {
         guard let attempt = attempts[slot] else { return }
         do {
             let timeout: Duration = attempt.operation.data["transfer"] != nil ? BridgeTransfer.timeout : .seconds(120)
             let result = try await call(attempt.operation.op, data: attempt.operation.data,
-                                        timeout: timeout, onlyTo: attempt.hostInstance)
+                                        timeout: timeout, onlyOn: connection, onlyTo: attempt.hostInstance)
             attempts[slot]?.result = result
+            if attempt.operation.op == "session.reply", result["outcome"]?.string == "queued",
+               let id = attempt.operation.requestID, let session = attempt.operation.data["id"]?.string,
+               let text = attempt.operation.data["text"]?.string
+            {
+                queueReads[session] = nil
+                replyQueues[session, default: ReplyQueue()].accept(id: id, text: text,
+                                                                   inbox: result["reason"]?.string?.hasPrefix("inbox:") == true)
+                reconcileQueue(session)
+            }
             if attempt.consumesReplyDraft {
                 cleanReplyDraft(attempt, result: result)
             }
             onMutationResult?(attempt.operation, result)
         } catch { attempts[slot]?.error = "Delivery was not confirmed. Check the session before trying again." }
         attempts[slot]?.isSending = false
+    }
+
+    func dismissQueueCopy(_ id: UUID, session: String) {
+        replyQueues[session]?.dismiss(id)
+    }
+
+    func expandQueuedMessage(_ request: UUID, session: String) async throws {
+        guard can("sessions.read"), sessions.contains(where: { $0.id == session }),
+              replyQueues[session]?.messages.contains(where: { $0.id == request && $0.preview && $0.state == .pending }) == true
+        else { throw RelayError.disconnected }
+        let raw = try await call("session.get", data: ["id": .string(session), "include": .string("queue"),
+                                                       "queueRequest": .string(request.uuidString.lowercased())],
+                                 onlyOn: connectionID, onlyTo: instance)
+        guard sessions.contains(where: { $0.id == session }) else { throw RelayError.disconnected }
+        try replyQueues[session]?.expand(raw, session: session, request: request)
+    }
+
+    func reconcileQueue(_ id: String, history: [ConversationHistory.Turn] = []) {
+        guard var queue = replyQueues[id], !queue.messages.isEmpty else { return }
+        let before = queue.messages.count
+        if let session = sessions.first(where: { $0.id == id }),
+           ConversationHistory.sender(from: session.activity?["userMessageFrom"]) == nil,
+           let prompt = session.activity?["userMessage"]?.string
+        {
+            queue.matchPrompt(prompt)
+        }
+        for turn in history where turn.sender == nil {
+            if let prompt = turn.prompt { queue.matchPrompt(prompt) }
+        }
+        if queue.messages.count != before { replyQueues[id] = queue }
+    }
+
+    func refreshQueue(session id: String) async {
+        guard isLive, can("sessions.read"), sessions.contains(where: { $0.id == id }) else { return }
+        let token = UUID(), connection = connectionID, process = instance
+        queueReads[id] = token
+        defer { if queueReads[id] == token { queueReads[id] = nil } }
+        func current() -> Bool {
+            !Task.isCancelled && isLive && connectionID == connection && instance == process &&
+                queueReads[id] == token && sessions.contains(where: { $0.id == id })
+        }
+        do {
+            var snapshot = ReplyQueue.Snapshot()
+            // Cap one refresh at five pages and never apply a half-read or stale cursor chain.
+            for _ in 0 ..< 5 {
+                var data: [String: JSONValue] = ["id": .string(id), "include": .string("queue")]
+                if let next = snapshot.next { data["queueCursor"] = .string(next) }
+                // Leaving a view must not cancel the shared encrypted transport.
+                let raw = try await Task { @MainActor [data] in
+                    try await self.call("session.get", data: data, onlyOn: connection, onlyTo: process)
+                }.value
+                guard current() else { return }
+                try snapshot.append(raw, sessionID: id)
+                if snapshot.next == nil { break }
+            }
+            replyQueues[id, default: ReplyQueue()].refresh(snapshot)
+            reconcileQueue(id)
+        } catch {
+            guard current() else { return }
+            replyQueues[id, default: ReplyQueue()].refresh(nil)
+        }
     }
 
     private func cleanReplyDraft(_ attempt: MutationAttempt, result: JSONValue) {
@@ -236,6 +366,7 @@ final class HostStore: Identifiable {
               operation.data["request"]?.string.flatMap(UUID.init(uuidString:)) == request,
               let sessionID = operation.data["id"]?.string else { return }
         let files = attempt.submittedFiles
+        needsReattachment.remove(sessionID)
         attachmentDrafts[sessionID]?.removeAll { files.contains($0.0) }
         guard let sent = operation.data["text"]?.string, cleanedReplyRequests[sessionID] != request else { return }
         if outcome == "unconfirmed" {
@@ -261,7 +392,6 @@ final class HostStore: Identifiable {
     }
 
     func stop() {
-        attachmentDrafts = [:]
         generation = UUID()
         connectionID = UUID()
         task?.cancel()
@@ -443,6 +573,7 @@ final class HostStore: Identifiable {
                         if previous != latest {
                             // Preserve a small, clearly ended group, never actionable.
                             let currentIDs = Set(latest.map(\.id))
+                            needsReattachment.formIntersection(currentIDs)
                             let removed = previous.filter { !currentIDs.contains($0.id) }
                             endedSessions = Array((removed + endedSessions).filter { !currentIDs.contains($0.id) }.prefix(20))
                             sessions = latest
@@ -496,6 +627,8 @@ final class HostStore: Identifiable {
             let data = report == "usage" ? ["shared": JSONValue.bool(capabilities.contains("usage.shared"))] : [:]
             do {
                 _ = try await send("\(report).subscribe", data: data, transport: transport)
+            } catch RelayError.hostRefused {
+                // These reports are optional on otherwise usable hosts.
             } catch where Self.isRequestTimeout(error) {
                 guard token == generation else { throw CancellationError() }
                 if report == "usage" { usage = nil } else { update = nil }

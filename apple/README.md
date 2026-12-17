@@ -2,8 +2,15 @@
 
 # Slipgates — native Apple clients
 
-Swift 6 protocol and state libraries, with SwiftUI apps for macOS 15+, iOS 18+
-and iPadOS 18+.
+This draft proposes raising the minimum versions to macOS 26, iOS 26 and
+iPadOS 26, with Xcode 26 and Swift 6.2 or newer. Apple distribution,
+including internal TestFlight, remains blocked until
+[#548](https://github.com/danswett/agent-bridge/issues/548) closes.
+
+The mobile app embeds a WidgetKit extension. It reads only session counts,
+the update time and a demo flag from the shared App Group. Counts expire
+after five minutes without an update. The app wiring follows separately.
+Select **AgentBridgeMobileDemo** to run the offline debug fixture.
 
 ## Run
 
@@ -57,6 +64,13 @@ the connected host offers them, such as a capable remote Windows host.
   check the host's 16 KiB budget using its pinned .NET 10 JSON escaping rules.
 - Files, PhotosPicker and Mac image paste, resizing when needed, removable staged
   attachments, bounded chunk uploads and encrypted blob uploads up to host limits.
+  Reconnecting drops staged file references even with the reply sheet closed.
+  Typed drafts survive. The sheet prompts you to reattach affected files.
+  Cancel Upload stops an import or upload in a reply or launch sheet. The
+  composer remains locked while the current request settles and cleans up.
+  The compact attachment menu supports files, photos and Mac image paste.
+  Its image previews use at most 200 pixels on their longest edge and stay
+  in memory while the attachment is displayed. Other files use their names.
 - Host-provided launch/resume choices, signed full-disclosure folder-trust answers,
   and signed copy-and-resume between remote machines. Local targets use an
   authenticated relay connection for signed operations.
