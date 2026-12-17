@@ -22,3 +22,25 @@ import Testing
     #expect(TranscriptStyle.faceKey != TranscriptStyle.spacingKey)
     #expect(TranscriptStyle.faceKey != AppAppearance.preference)
 }
+
+@Test func conversationSizeRestoresTheDefaultForOlderInstallsAndKeepsTheTypeface() {
+    #expect(TranscriptStyle.Size.saved("") == .standard)
+    #expect(TranscriptStyle.Size.saved("huge") == .standard)
+    #expect(TranscriptStyle.sizeKey != TranscriptStyle.faceKey)
+    #expect(TranscriptStyle.sizeKey != TranscriptStyle.spacingKey)
+    let sizes = TranscriptStyle.Size.allCases
+    #expect(sizes.map(\.factor) == [0.9, 1, 1.15, 1.3])
+    for size in sizes {
+        let style = TranscriptStyle(savedFace: "serif", extraSpacing: true, size: .saved(size.rawValue))
+        #expect(style.face == .serif)
+        #expect(style.size == size)
+        #expect(style.lineSpacing == 8 * size.factor)
+        #if os(macOS)
+            #expect(style.prose(scaledBody: 17) == .system(size: 15 * size.factor, design: .serif))
+        #else
+            if size != .standard {
+                #expect(style.prose(scaledBody: 28) == .system(size: 28 * size.factor, design: .serif))
+            }
+        #endif
+    }
+}

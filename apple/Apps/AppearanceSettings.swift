@@ -121,6 +121,7 @@ struct SessionOrderSettings: View {
 
 struct ReadingSettings: View {
     @AppStorage("bridge.reading.showDetails") private var showDetails = true
+    @AppStorage(TranscriptStyle.sizeKey) private var size = TranscriptStyle.Size.standard.rawValue
     @AppStorage(TranscriptStyle.faceKey) private var face = TranscriptStyle.Face.system.rawValue
     @AppStorage(TranscriptStyle.spacingKey) private var extraSpacing = false
 
@@ -135,6 +136,16 @@ struct ReadingSettings: View {
                 Text("Serif").tag(TranscriptStyle.Face.serif)
             }
             .accessibilityIdentifier("reading.typeface")
+            Picker("Text size", selection: Binding(
+                get: { TranscriptStyle.Size.saved(size) },
+                set: { size = $0.rawValue }
+            )) {
+                ForEach(TranscriptStyle.Size.allCases, id: \.self) { choice in
+                    Text(choice.title).tag(choice)
+                }
+            }
+            .accessibilityIdentifier("reading.size")
+            .accessibilityValue(Text(TranscriptStyle.Size.saved(size).title))
             Toggle("Extra line spacing", isOn: $extraSpacing)
                 .accessibilityIdentifier("reading.spacing")
             Text("The build is ready.\nYou can pick up where you left off.")
@@ -144,18 +155,22 @@ struct ReadingSettings: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
                 .accessibilityLabel("Conversation preview. The build is ready. You can pick up where you left off.")
+                .accessibilityValue(Text(TranscriptStyle.Size.saved(size).title))
+                .accessibilityIdentifier("reading.preview")
             Toggle("Show reasoning and tool history", isOn: $showDetails)
         }
     }
 }
 
 private struct TranscriptModifier: ViewModifier {
+    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
+    @AppStorage(TranscriptStyle.sizeKey) private var size = TranscriptStyle.Size.standard.rawValue
     @AppStorage(TranscriptStyle.faceKey) private var face = TranscriptStyle.Face.system.rawValue
     @AppStorage(TranscriptStyle.spacingKey) private var extraSpacing = false
 
     func body(content: Content) -> some View {
-        let style = TranscriptStyle(savedFace: face, extraSpacing: extraSpacing)
-        content.font(style.prose).lineSpacing(style.lineSpacing)
+        let style = TranscriptStyle(savedFace: face, extraSpacing: extraSpacing, size: .saved(size))
+        content.font(style.prose(scaledBody: bodySize)).lineSpacing(style.lineSpacing)
     }
 }
 
@@ -179,7 +194,9 @@ private struct AccentChoices: View {
                         accent = option.rawValue
                     } label: {
                         Circle()
-                            .fill(option.color.gradient)
+                            .fill(option == .system
+                                ? AnyShapeStyle(AngularGradient(colors: [.pink, .orange, .green, .blue, .purple, .pink], center: .center))
+                                : AnyShapeStyle(option.color.gradient))
                             .frame(width: 28, height: 28)
                             .overlay {
                                 if selected {

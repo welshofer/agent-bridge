@@ -27,6 +27,29 @@
             }
 
             openAppearance()
+            let size = app.descendants(matching: .any)["reading.size"].firstMatch
+            XCTAssertTrue(size.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            let preview = app.staticTexts["reading.preview"].firstMatch
+            XCTAssertTrue(preview.waitForExistence(timeout: 5))
+            let originalSize = preview.value as? String
+            XCTAssertTrue(["Compact", "Standard", "Large", "Extra Large"].contains(originalSize ?? ""))
+            defer {
+                if let originalSize {
+                    size.tap()
+                    app.buttons[originalSize].firstMatch.tap()
+                }
+            }
+            func choose(_ title: String) {
+                size.tap()
+                app.buttons[title].firstMatch.tap()
+                let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: preview)
+                XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
+            }
+            choose("Compact")
+            let compactHeight = preview.frame.height
+            choose("Extra Large")
+            XCTAssertGreaterThan(preview.frame.height, compactHeight)
+            XCTAssertEqual(preview.value as? String, "Extra Large")
             let accents = ["system", "indigo", "purple", "pink", "teal"]
             let originalAccent = accents.first { app.buttons["accent." + $0].isSelected }
             XCTAssertNotNil(originalAccent)
@@ -53,6 +76,7 @@
             openAppearance()
             XCTAssertTrue(app.buttons["appearance.dark"].isSelected)
             XCTAssertTrue(app.buttons["accent.purple"].isSelected)
+            XCTAssertEqual(preview.value as? String, "Extra Large")
             app.buttons["appearance.system"].tap()
             XCTAssertTrue(app.buttons["appearance.system"].isSelected)
         }

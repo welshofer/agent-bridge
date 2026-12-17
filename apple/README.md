@@ -34,6 +34,11 @@ In **Appearance**, choose System, Light or Dark independently of your accent.
 System follows the app’s default tint. Indigo, Purple, Pink and Teal change
 controls and the send button. A ring and checkmark identify the selection.
 
+Under **Reading**, choose a font and text size, then check the live preview.
+Compact through Extra Large adjust prose in prompts and replies. Standard
+keeps the original size. iPhone and iPad follow Dynamic Type at every size.
+Code blocks and approval messages retain their own styling.
+
 On iPhone or iPad, use the gear or **⌘,** on a hardware keyboard. Choose
 **Connection** for sign-in, **General** for session order, samples and privacy,
 or **Widgets & Live Activities** for the Lock Screen. **Done** closes the sheet
