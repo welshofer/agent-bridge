@@ -14,6 +14,7 @@ struct AppearanceSettings: View {
             }
             .buttonStyle(.plain)
             .padding(.vertical, 4)
+            AccentChoices()
         }
     }
 
@@ -36,7 +37,7 @@ struct AppearanceSettings: View {
                 .clipShape(.rect(cornerRadius: 10))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.35), lineWidth: selected ? 3 : 1)
+                        .strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary.opacity(0.35)), lineWidth: selected ? 3 : 1)
                 }
                 HStack(spacing: 4) {
                     if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
@@ -162,4 +163,60 @@ extension View {
     func transcriptStyle() -> some View {
         modifier(TranscriptModifier())
     }
+}
+
+private struct AccentChoices: View {
+    @AppStorage(AppAccent.preference) private var accent = AppAccent.system.rawValue
+
+    var body: some View {
+        let current = AppAccent.saved(accent)
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent("Accent color") { Text(current.label) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 64), spacing: 4)], spacing: 4) {
+                ForEach(AppAccent.allCases) { option in
+                    let selected = current == option
+                    Button {
+                        accent = option.rawValue
+                    } label: {
+                        Circle()
+                            .fill(option.color.gradient)
+                            .frame(width: 28, height: 28)
+                            .overlay {
+                                if selected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.black, .white)
+                                        .font(.system(size: 16, weight: .bold))
+                                }
+                            }
+                            .padding(4)
+                            .overlay {
+                                if selected { Circle().strokeBorder(.primary, lineWidth: 2) }
+                            }
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .help(Text(option.label))
+                    .accessibilityLabel(Text(option.label))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("accent." + option.rawValue)
+                }
+            }
+        }
+    }
+}
+
+private struct AppTheme: ViewModifier {
+    @AppStorage(AppAppearance.preference) private var appearance = AppAppearance.system.rawValue
+    @AppStorage(AppAccent.preference) private var accent = AppAccent.system.rawValue
+
+    func body(content: Content) -> some View {
+        content.preferredColorScheme(AppAppearance.saved(appearance).scheme)
+            .tint(AppAccent.saved(accent).color)
+    }
+}
+
+extension View {
+    func appTheme() -> some View { modifier(AppTheme()) }
 }

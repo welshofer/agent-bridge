@@ -30,6 +30,10 @@ the same Settings window. General contains session order, startup, privacy and
 sample sessions. Appearance includes reading preferences. Notifications has
 its own pane.
 
+In **Appearance**, choose System, Light or Dark independently of your accent.
+System follows the app’s default tint. Indigo, Purple, Pink and Teal change
+controls and the send button. A ring and checkmark identify the selection.
+
 On iPhone or iPad, use the gear or **⌘,** on a hardware keyboard. Choose
 **Connection** for sign-in, **General** for session order, samples and privacy,
 or **Widgets & Live Activities** for the Lock Screen. **Done** closes the sheet

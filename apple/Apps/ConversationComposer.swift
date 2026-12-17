@@ -224,7 +224,7 @@ struct SendMessageButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(enabled ? Color.accentColor : Color.secondary.opacity(0.18))
+                Circle().fill(enabled ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary.opacity(0.18)))
                 if sending {
                     ProgressView().controlSize(.small)
                 } else {

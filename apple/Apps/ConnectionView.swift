@@ -20,7 +20,6 @@ struct ConnectionView: View {
     @State private var deviceName: String
     @State private var profile: String
     @State private var copiedCode = false
-    @AppStorage(AppAppearance.preference) private var appearance = AppAppearance.system.rawValue
 
     init(store: BridgeStore, openConnection: Bool = false) {
         #if os(iOS)
@@ -66,7 +65,7 @@ struct ConnectionView: View {
                         .toolbar { done }
                 }
             }
-            .preferredColorScheme(AppAppearance.saved(appearance).scheme)
+            .appTheme()
         #endif
     }
 

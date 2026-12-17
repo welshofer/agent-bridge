@@ -3,7 +3,6 @@ import SwiftUI
 @main
 struct AgentBridgeApp: App {
     @State private var store = BridgeStore()
-    @AppStorage(AppAppearance.preference) private var appearance = AppAppearance.system.rawValue
     @Environment(\.scenePhase) private var scenePhase
 
     #if os(iOS)
@@ -29,7 +28,7 @@ struct AgentBridgeApp: App {
             // replace a draft in the first window with another chat's controls.
             Window("Slipgates", id: "workbench") {
                 SessionWorkbench(store: store).environment(settings).frame(minWidth: 720, minHeight: 480)
-                    .preferredColorScheme(AppAppearance.saved(appearance).scheme)
+                    .appTheme()
             }
             .windowToolbarStyle(.unified)
             .defaultSize(workbenchSize)
@@ -39,7 +38,7 @@ struct AgentBridgeApp: App {
         #else
             WindowGroup(id: "workbench") {
                 SessionWorkbench(store: store).environment(glances)
-                    .preferredColorScheme(AppAppearance.saved(appearance).scheme)
+                    .appTheme()
             }
             .commands { MobileSettingsCommands() }
             .onChange(of: scenePhase) { _, phase in
@@ -50,7 +49,7 @@ struct AgentBridgeApp: App {
         #if os(macOS)
             WindowGroup("Local Agent", id: "local-agent") {
                 MacAgentView(store: store)
-                    .preferredColorScheme(AppAppearance.saved(appearance).scheme)
+                    .appTheme()
             }
             .defaultSize(width: 740, height: 640)
             .commands {
@@ -59,7 +58,7 @@ struct AgentBridgeApp: App {
 
             Settings {
                 DesktopSettings(store: store).environment(settings)
-                    .preferredColorScheme(AppAppearance.saved(appearance).scheme)
+                    .appTheme()
             }
 
             MenuBarExtra {

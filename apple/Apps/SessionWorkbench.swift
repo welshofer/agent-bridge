@@ -340,7 +340,6 @@ struct SessionWorkbench: View {
         .onDisappear { stopLocalChats() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in stopLocalChats() }
         #endif
-        .tint(Color.accentColor)
         .sheet(item: $renameDraft) { RenameSessionView(draft: $0) }
         #if os(iOS)
             .focusedSceneValue(\.showPreferences) { openConnection(direct: false) }

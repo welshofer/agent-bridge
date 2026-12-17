@@ -27,6 +27,14 @@
             }
 
             openAppearance()
+            let accents = ["system", "indigo", "purple", "pink", "teal"]
+            let originalAccent = accents.first { app.buttons["accent." + $0].isSelected }
+            XCTAssertNotNil(originalAccent)
+            defer {
+                if let originalAccent { app.buttons["accent." + originalAccent].tap() }
+            }
+            app.buttons["accent.purple"].tap()
+            XCTAssertTrue(app.buttons["accent.purple"].wait(for: \.isSelected, toEqual: true, timeout: 5))
             let original = ["system", "light", "dark"].first { app.buttons["appearance." + $0].isSelected }
             XCTAssertNotNil(original)
             defer {
@@ -44,6 +52,7 @@
             app.buttons["Done"].tap()
             openAppearance()
             XCTAssertTrue(app.buttons["appearance.dark"].isSelected)
+            XCTAssertTrue(app.buttons["accent.purple"].isSelected)
             app.buttons["appearance.system"].tap()
             XCTAssertTrue(app.buttons["appearance.system"].isSelected)
         }

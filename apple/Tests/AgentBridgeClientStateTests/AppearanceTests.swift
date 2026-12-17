@@ -15,3 +15,14 @@ import Testing
         #expect(AppAppearance.saved(choice.rawValue) == choice)
     }
 }
+
+@Test func accentChoicesAreIndependentOfTheColorSchemeAndRecoverUnknownValues() {
+    #expect(AppAccent.preference != AppAppearance.preference)
+    #expect(AppAccent.saved("dark") == .system)
+    #expect(AppAccent.saved("").color == .accentColor)
+    #expect(AppAccent.saved("indigo").color == .indigo)
+    #expect(AppAccent.saved("teal").color == .teal)
+    for choice in AppAccent.allCases {
+        #expect(AppAccent.saved(choice.rawValue) == choice)
+    }
+}
