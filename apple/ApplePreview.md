@@ -34,11 +34,11 @@ Right-click or touch and hold a session to rename it. Save asks the connected ho
 
 ## Count summaries
 
-In Connection Settings, start or end a Live Activity. Only counts and their update time go to the widget container. The feed waits for all expected online hosts. The last reading expires after five minutes, and account removal clears the client snapshot. Real device acceptance is pending.
+On iPhone and iPad, open **Settings → Widgets & Live Activities** to see waiting, working and total counts, check the last save or start and end a Live Activity. Only counts and their update time go to the widget container. The feed waits for all expected online hosts. The last reading expires after five minutes, and account removal clears the client snapshot. Real device acceptance is pending.
 
 ## Finding a connection
 
-When a filter hides every session, clear the filter or switch to the other machines with pending questions. The footer opens connection settings and shows action receipts and discovery notices. The Live Activity control is available when there are synchronized counts to share.
+When a filter hides every session, clear the filter or switch to the other machines with pending questions. The footer gear opens Settings and shows action receipts and discovery notices. The Live Activity control is available when there are synchronized counts to share.
 
 ## The sidebar
 
@@ -56,17 +56,28 @@ The queue fixture declines usage reports. The session must stay connected when t
 
 ## Privacy notice
 
-In Connection Settings, scroll to About and choose Slipgates Privacy Notice. You can read it before signing in.
+In **Settings → General**, look under **About Slipgates** and choose **Slipgates Privacy Notice**. You can read it before signing in.
 
 ## Appearance and Settings
 
-On Mac, press **Command-,** or use **Settings** in the menu bar. General contains Appearance and Reading. Notifications uses the same controls as Connection Settings. On iPhone and iPad, choose **Connection Settings → Appearance**.
+Use the gear or **Command–Comma**. On Mac, the app menu and the menu bar
+icon also open the same Settings window. On iPhone and iPad, tap **Done**
+to close the sheet from any page.
+
+- **Connection** contains GitHub sign-in, relay and device settings. On Mac it
+  also includes the local host profile. Disconnect keeps the Keychain login.
+- **General** includes session order, privacy, sample sessions and Mac startup.
+- **Appearance** contains light and dark modes, accent color and reading options.
+- **Notifications** lets you set sounds for all alerts or questions, or choose
+  Silent. Quiet mode also pauses banners.
+- **Widgets & Live Activities** appears on iPhone and iPad. See the
+  [widget guide](WidgetGuide.md) for update timing and tap destinations.
 
 **System** follows the device. **Light** and **Dark** apply to all windows in this installation. Changing the appearance keeps the current session and draft in place.
 
 ## Reading
 
-In **Reading**, choose System, Rounded or Serif. Use the preview to check **Extra line spacing**. Both settings apply to conversation text across current replies, earlier messages and local chats. Code blocks stay monospaced. Approval disclosures use their own literal formatting.
+In **Reading**, choose System, Rounded or Serif. Choose **Text size** and use the preview to check **Extra line spacing**. These settings apply to conversation text across current replies, earlier messages and local chats. Code blocks stay monospaced. Approval disclosures use their own literal formatting.
 
 ## Conversation controls
 
@@ -74,4 +85,4 @@ Dictate and Send share a Liquid Glass capsule. Turn on Reduce Transparency or In
 
 ## Dropping a photo
 
-Drag one image onto **Add attachment** in a reply. Check the receiving machine and choose **Upload Photo** to stage it, or **Cancel** to discard the drop. Sending the reply is a separate step. Switching conversations or reconnecting invalidates the offer. Use the photo picker if the source app cannot supply an image file.
+Drag one image onto the bottom row of reply controls, including **Add attachment**. Check the receiving machine and choose **Upload Photo** to stage it, or **Cancel** to discard the drop. Sending the reply is a separate step. Switching conversations or reconnecting invalidates the offer. Use the photo picker if the source app cannot supply an image file.

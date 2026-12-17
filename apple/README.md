@@ -9,7 +9,8 @@ including internal TestFlight, remains blocked until
 
 The mobile app embeds a WidgetKit extension. It reads only session counts,
 the update time and a demo flag from the shared App Group. Counts expire
-after five minutes without an update. The app wiring follows separately.
+after five minutes without an update. See the [preview guide](ApplePreview.md)
+and [widget guide](WidgetGuide.md) for the native controls and fixtures.
 Select **AgentBridgeMobileDemo** to run the offline debug fixture.
 
 ## Run
