@@ -6,6 +6,28 @@ import UserNotifications
     import AppKit
 #endif
 
+enum NotificationSound: String, CaseIterable {
+    case all, questions, silent
+
+    static let preference = "bridge.notifications.sound"
+
+    init(defaults: UserDefaults) {
+        self = Self(rawValue: defaults.string(forKey: Self.preference) ?? "") ?? .all
+    }
+
+    private func plays(for kind: BridgeSessionNotice.Kind) -> Bool {
+        self == .all || (self == .questions && kind == .question)
+    }
+
+    func apply(to content: UNMutableNotificationContent, kind: BridgeSessionNotice.Kind) {
+        content.sound = plays(for: kind) ? .default : nil
+    }
+
+    func presentation(for kind: BridgeSessionNotice.Kind) -> UNNotificationPresentationOptions {
+        plays(for: kind) ? [.banner, .list, .sound] : [.banner, .list]
+    }
+}
+
 struct BridgeNoticeFeedback {
     private(set) var status: String?
     private(set) var unsentResponse: String?
@@ -47,6 +69,10 @@ public final class BridgeNotificationManager: NSObject, UNUserNotificationCenter
     public private(set) var waitingCount = 0
     public private(set) var isRequestingPermission = false
     public private(set) var status = "Notifications are off."
+    var sound: NotificationSound {
+        didSet { defaults.set(sound.rawValue, forKey: NotificationSound.preference) }
+    }
+
     public var quiet: Bool {
         didSet {
             defaults.set(quiet, forKey: "bridge.notifications.quiet")
@@ -93,6 +119,7 @@ public final class BridgeNotificationManager: NSObject, UNUserNotificationCenter
         self.defaults = defaults
         self.center = center
         enabled = defaults.bool(forKey: "bridge.notifications.enabled")
+        sound = NotificationSound(defaults: defaults)
         quiet = defaults.bool(forKey: "bridge.notifications.quiet")
         showPreviews = defaults.bool(forKey: "bridge.notifications.previews")
         notifyFinished = defaults.object(forKey: "bridge.notifications.finished") as? Bool ?? true
@@ -134,7 +161,7 @@ public final class BridgeNotificationManager: NSObject, UNUserNotificationCenter
             guard token == permissionGeneration else { return }
             enabled = authorized
             defaults.set(authorized, forKey: "bridge.notifications.enabled")
-            status = authorized ? "Notifications are on." : "Allow notifications for Agent Bridge in System Settings to turn them on."
+            status = authorized ? "Notifications are on." : "Allow notifications for Slipgates in system settings to turn them on."
             updateBadge()
         } catch {
             guard token == permissionGeneration else { return }
@@ -146,9 +173,12 @@ public final class BridgeNotificationManager: NSObject, UNUserNotificationCenter
     }
 
     public func refreshAuthorization() async {
+        // Returning from the permission sheet can also activate the scene.
+        // Let the explicit request finish before reconciling passive reads.
+        guard !isRequestingPermission else { return }
         let token = permissionGeneration
         let authorization = await authorizationStatus()
-        guard token == permissionGeneration else { return }
+        guard !Task.isCancelled, token == permissionGeneration else { return }
         if enabled, authorization != .authorized, authorization != .provisional {
             enabled = false
             defaults.set(false, forKey: "bridge.notifications.enabled")
@@ -294,7 +324,7 @@ public final class BridgeNotificationManager: NSObject, UNUserNotificationCenter
         let content = UNMutableNotificationContent()
         content.title = notice.title
         content.body = notice.body
-        content.sound = .default
+        sound.apply(to: content, kind: notice.kind)
         content.threadIdentifier = "agentbridge.sessions"
         content.userInfo = ["machine": notice.machineID, "session": notice.sessionID, "notice": notice.id]
         if let binding = actionRegistry.bindings[notice.id] {
@@ -425,7 +455,7 @@ public final class BridgeNotificationManager: NSObject, UNUserNotificationCenter
         return await MainActor.run { [weak self] in
             guard let self, let noticeID, deliveryIdentifiers[noticeID] == identifier,
                   let notice = knownNotices[noticeID], canDeliver(notice, generation: generation) else { return [] }
-            return [.banner, .list, .sound]
+            return sound.presentation(for: notice.kind)
         }
     }
 }

@@ -39,6 +39,11 @@ Compact through Extra Large adjust prose in prompts and replies. Standard
 keeps the original size. iPhone and iPad follow Dynamic Type at every size.
 Code blocks and approval messages retain their own styling.
 
+In **Notifications**, choose sound for All Alerts (the default), Questions Only
+or Silent. Silent still allows banners. Quiet mode pauses both. Changing sound
+does not request permission. iPhone and iPad also link to system notification
+settings and check authorization again when you return.
+
 On iPhone or iPad, use the gear or **⌘,** on a hardware keyboard. Choose
 **Connection** for sign-in, **General** for session order, samples and privacy,
 or **Widgets & Live Activities** for the Lock Screen. **Done** closes the sheet
