@@ -71,3 +71,21 @@ extension BridgeSnapshot {
         return ActivitySummary(count: total, label: total == 1 ? "1 idle session" : "\(total) idle sessions")
     }
 }
+
+extension BridgeSnapshot {
+    struct Mix: Equatable {
+        let waitingEnd: Double
+        let workingEnd: Double
+        let idle: Int
+        let description: String
+    }
+
+    func mix(at date: Date) -> Mix? {
+        guard current(at: date) != nil, total > 0 else { return nil }
+        // Validation before adding protects against overflow in a malformed shared file.
+        let active = waiting + working
+        let idle = total - active
+        return Mix(waitingEnd: Double(waiting) / Double(total), workingEnd: Double(active) / Double(total),
+                   idle: idle, description: "\(waiting) waiting, \(working) working, \(idle) idle, \(total) total")
+    }
+}

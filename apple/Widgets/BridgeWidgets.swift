@@ -33,7 +33,8 @@ private struct SnapshotEntry: TimelineEntry {
     var tint: Color { needsYou ? .orange : .teal }
     var symbol: String {
         if current == nil { return snapshot == nil ? "terminal" : "clock" }
-        return needsYou ? "questionmark.bubble.fill" : "terminal.fill"
+        if needsYou { return "questionmark.bubble.fill" }
+        return (current?.working ?? 0) > 0 ? "waveform" : "moon.fill"
     }
 
     var headline: String {
@@ -109,6 +110,37 @@ private struct SessionWidgetView: View {
     }
 }
 
+private struct SessionRing: View {
+    let mix: BridgeSnapshot.Mix
+    let symbol: String
+    var large = false
+
+    var body: some View {
+        let width: CGFloat = large ? 10 : 6
+        ZStack {
+            Circle().stroke(.secondary.opacity(0.24), lineWidth: width)
+            arc(from: mix.waitingEnd, to: mix.workingEnd, tint: .teal, width: width)
+            arc(from: 0, to: mix.waitingEnd, tint: .orange, width: width)
+                .widgetAccentable()
+            Image(systemName: symbol)
+                .font(large ? .title : .callout)
+                .foregroundStyle(.primary)
+        }
+        .padding(width / 2)
+        .frame(width: large ? 96 : 48, height: large ? 96 : 48)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func arc(from start: Double, to end: Double, tint: Color, width: CGFloat) -> some View {
+        if end > start {
+            let gap = end - start == 1 ? 0 : min(0.009, (end - start) / 4)
+            Circle().trim(from: start + gap, to: end - gap)
+                .stroke(tint.gradient, lineWidth: width)
+                .rotationEffect(.degrees(-90))
+        }
+    }
+}
+
 private struct SessionDestinations: View {
     let entry: SnapshotEntry
     let spacious: Bool
@@ -122,8 +154,23 @@ private struct SessionDestinations: View {
                     Spacer()
                     Text(value.updatedAt, style: .time).font(.caption).foregroundStyle(.secondary)
                 }
-                let layout = spacious ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 10))
-                layout {
+                if spacious, let mix = value.mix(at: max(entry.date, .now)) {
+                    HStack(spacing: 24) {
+                        SessionRing(mix: mix, symbol: entry.symbol, large: true)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label { Text("\(value.waiting) waiting") } icon: { Image(systemName: "questionmark.bubble.fill").foregroundStyle(.orange) }
+                            Label { Text("\(value.working) working") } icon: { Image(systemName: "waveform").foregroundStyle(.teal) }
+                            Label { Text("\(mix.idle) idle") } icon: { Image(systemName: "moon.fill").foregroundStyle(Color.secondary) }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .labelStyle(.titleAndIcon)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(mix.description)
+                }
+                HStack(spacing: 10) {
                     Link(destination: all) {
                         tile("All sessions", count: value.total, symbol: "rectangle.stack", tint: .teal)
                     }
@@ -137,11 +184,8 @@ private struct SessionDestinations: View {
                         }
                     }
                 }
-                if spacious {
-                    Label("\(value.working) working · \(value.total - value.waiting - value.working) idle", systemImage: "waveform")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
             }
+            .buttonStyle(.plain)
             .monospacedDigit().privacySensitive()
         } else {
             SessionSummary(entry: entry)
@@ -150,8 +194,9 @@ private struct SessionDestinations: View {
 
     private func tile(_ name: LocalizedStringKey, count: Int, symbol: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label(name, systemImage: symbol).font(.caption.bold()).foregroundStyle(tint).widgetAccentable()
-            Text(count, format: .number).font(.system(spacious ? .largeTitle : .title, design: .rounded, weight: .bold))
+            Label { Text(name) } icon: { Image(systemName: symbol).foregroundStyle(tint).widgetAccentable() }
+                .font(.caption.bold()).foregroundStyle(.primary)
+            Text(count, format: .number).foregroundStyle(.primary).font(.system(spacious ? .largeTitle : .title, design: .rounded, weight: .bold))
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .padding(.horizontal, 12).padding(.vertical, 6)
@@ -168,12 +213,24 @@ private struct SessionSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(entry.snapshot?.demo == true ? "Demo sessions" : "Slipgates", systemImage: entry.symbol)
-                .font(.subheadline.bold()).foregroundStyle(entry.tint).widgetAccentable()
+            Label(entry.snapshot?.demo == true ? "Demo sessions" : "Slipgates", systemImage: "terminal.fill")
+                .font(.subheadline.bold()).widgetAccentable()
             if let current = entry.current, current.total > 0 {
-                if compact {
-                    Text(entry.headline).font(.title2.bold())
-                    Text(entry.needsYou ? "\(current.working) working" : "\(current.total) total").font(.callout)
+                if compact, let mix = current.mix(at: max(entry.date, .now)),
+                   let priority = current.activitySummary(at: max(entry.date, .now))
+                {
+                    HStack(spacing: 10) {
+                        SessionRing(mix: mix, symbol: entry.symbol)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(priority.compact).font(.system(.title, design: .rounded, weight: .bold))
+                            Text(entry.needsYou ? "waiting" : current.working > 0 ? "working" : "idle")
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(mix.description)
+                    Text(entry.needsYou ? "\(current.working) working · \(mix.idle) idle" : "\(current.total) total")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else {
                     HStack {
                         metric(current.total, "Sessions")

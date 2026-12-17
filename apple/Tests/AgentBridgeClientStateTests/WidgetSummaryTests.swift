@@ -37,3 +37,27 @@ import Testing
     #expect(value.activitySummary(at: value.updatedAt)?.label == "110 waiting")
     #expect(value.activitySummary(at: value.staleDate) == nil)
 }
+
+@Test func theRingShowsMutuallyExclusiveSharesWithExactAccessibleTotals() throws {
+    let date = Date.now
+    let value = BridgeSnapshot(total: 8, waiting: 2, working: 5, updatedAt: date)
+    let mix = try #require(value.mix(at: date))
+    #expect(mix.waitingEnd == 0.25)
+    #expect(mix.workingEnd == 0.875)
+    #expect(mix.idle == 1)
+    #expect(mix.description == "2 waiting, 5 working, 1 idle, 8 total")
+    #expect(value.mix(at: value.staleDate) == nil)
+    #expect(value.mix(at: date.addingTimeInterval(-1)) == nil)
+}
+
+@Test func theRingHandlesIdleEmptyAndOverflowWithoutInventingProgress() {
+    let date = Date.now
+    func mix(_ total: Int, _ waiting: Int, _ working: Int) -> BridgeSnapshot.Mix? {
+        BridgeSnapshot(total: total, waiting: waiting, working: working, updatedAt: date).mix(at: date)
+    }
+    #expect(mix(0, 0, 0) == nil)
+    #expect(mix(8, 0, 0)?.idle == 8)
+    #expect(mix(8, 0, 8)?.workingEnd == 1)
+    #expect(mix(Int.max, 1, Int.max) == nil)
+    #expect(mix(Int.max, Int.max, 0)?.waitingEnd == 1)
+}
