@@ -53,6 +53,12 @@ one used by the Windows app. Custom relays require HTTPS; authentication and blo
 HTTP requests refuse redirects. Tokens and device keys are scoped to the relay
 and GitHub account and stored in this installation's Keychain.
 
+**Disconnect** keeps the login. **Sign Out** asks before removing the saved
+login for the active relay and clearing account usage. The device key stays
+in Keychain. The confirmation expires if the active account or relay changes.
+**Copy Code** requests a device-only clipboard entry. On iPhone and iPad
+that entry also expires after one minute.
+
 The app does not install, restart, migrate or reconfigure a local host. Mac/Linux
 hosts currently advertise read-only session capabilities. Actions work only when
 the connected host offers them, such as a capable remote Windows host.

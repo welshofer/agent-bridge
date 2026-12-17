@@ -20,6 +20,7 @@ struct ConnectionView: View {
     @State private var deviceName: String
     @State private var profile: String
     @State private var copiedCode = false
+    @State private var signOutTarget: SavedLoginTarget?
 
     init(store: BridgeStore, openConnection: Bool = false) {
         #if os(iOS)
@@ -141,17 +142,36 @@ struct ConnectionView: View {
                     Button("Disconnect", action: store.disconnect).disabled(store.isFixture)
                 }
             }
-            Section("GitHub account") {
+            Section {
                 if let account = store.account {
                     Label(account.login, systemImage: "person.crop.circle")
-                    Button("Sign Out", role: .destructive, action: store.signOut)
+                    Button("Sign Out…", role: .destructive) {
+                        signOutTarget = SavedLoginTarget(store)
+                    }
+                    .disabled(SavedLoginTarget(store) == nil)
+                    .confirmationDialog("Remove the saved login from this device?", isPresented: Binding(
+                        get: { signOutTarget != nil },
+                        set: { if !$0 { signOutTarget = nil } }
+                    ), titleVisibility: .visible, presenting: signOutTarget) { target in
+                        Button("Sign Out", role: .destructive) {
+                            target.confirm(current: SavedLoginTarget(store), remove: store.signOut)
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { target in
+                        Text("This removes the Keychain login for \(target.origin) and clears saved usage for this account. The device key stays in Keychain. To keep the login, choose Disconnect instead.")
+                    }
                 } else if store.isSigningIn {
                     if let code = store.signInCode {
-                        Text(code.userCode).font(.title2.monospaced()).textSelection(.enabled)
+                        Text(code.userCode).font(.title2.monospaced()).textSelection(.enabled).privacySensitive()
                         Button(copiedCode ? "Code Copied" : "Copy Code", systemImage: "doc.on.doc") {
-                            copy(code.userCode)
-                            copiedCode = true
+                            copiedCode = DeviceCodeCopy.copy(code.userCode)
                         }
+                        .task(id: copiedCode) {
+                            guard copiedCode else { return }
+                            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                            copiedCode = false
+                        }
+                        .onDisappear { copiedCode = false }
                         Link("Continue on GitHub", destination: code.verificationUri)
                     } else {
                         ProgressView("Requesting sign-in code…")
@@ -167,7 +187,14 @@ struct ConnectionView: View {
                 if let status = store.signInStatus {
                     Text(status).font(.callout).foregroundStyle(.secondary)
                 }
-            }.disabled(store.isFixture)
+            } header: {
+                Text("GitHub account")
+            } footer: {
+                Label("Your login and device key stay in Keychain on this device. Disconnect keeps the saved login.", systemImage: "key.fill")
+            }
+            .disabled(store.isFixture)
+            .onChange(of: SavedLoginTarget(store)) { signOutTarget = nil }
+            .onDisappear { signOutTarget = nil }
             Section {
                 TextField("Relay address", text: $relayAddress)
                     .autocorrectionDisabled()
@@ -199,15 +226,6 @@ struct ConnectionView: View {
     private func connect() {
         applySettings()
         store.connect()
-    }
-
-    private func copy(_ text: String) {
-        #if os(macOS)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        #else
-            UIPasteboard.general.string = text
-        #endif
     }
 }
 
