@@ -69,25 +69,54 @@ struct AppearanceSettings: View {
 }
 
 #if os(macOS)
+    @MainActor @Observable final class SettingsSelection {
+        enum Pane { case connection, general, appearance, notifications }
+        var pane = Pane.connection
+    }
+
     struct DesktopSettings: View {
+        @Environment(SettingsSelection.self) private var selection
         let store: BridgeStore
 
         var body: some View {
-            TabView {
-                Tab("General", systemImage: "gearshape") {
+            @Bindable var selection = selection
+            TabView(selection: $selection.pane) {
+                Tab("Connection", systemImage: "network", value: .connection) {
+                    ConnectionView(store: store)
+                }
+                Tab("General", systemImage: "gearshape", value: .general) {
+                    Form {
+                        SessionOrderSettings(store: store)
+                        MacLoginItemView().disabled(store.isFixture)
+                        AboutSettings(store: store)
+                    }.formStyle(.grouped)
+                }
+                Tab("Appearance", systemImage: "paintpalette", value: .appearance) {
                     Form {
                         AppearanceSettings()
                         ReadingSettings()
                     }.formStyle(.grouped)
                 }
-                Tab("Notifications", systemImage: "bell") {
+                Tab("Notifications", systemImage: "bell", value: .notifications) {
                     SettingsNotificationsView(notifications: store.notifications)
                 }
             }
-            .frame(width: 500, height: 490)
+            .frame(width: 560, height: 520)
         }
     }
 #endif
+
+struct SessionOrderSettings: View {
+    @Bindable var store: BridgeStore
+
+    var body: some View {
+        Picker("Session order", selection: $store.sortOrder) {
+            Text("Your order").tag("manual")
+            Text("Most recent").tag("recent")
+            Text("Machine").tag("machine")
+        }
+    }
+}
 
 struct ReadingSettings: View {
     @AppStorage("bridge.reading.showDetails") private var showDetails = true

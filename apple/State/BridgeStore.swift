@@ -51,7 +51,7 @@ final class BridgeStore {
     var selectedMachine: String?
     var selectedSessionID: String?
     var launchDrafts: [String: BridgeLaunchDraft] = [:]
-    private var hasStarted = false
+    private(set) var hasStarted = false
     @ObservationIgnored private var mobileLifecycle = MobileConnectionLifecycle()
     var sortOrder = UserDefaults.standard.string(forKey: "bridgeSort") ?? "manual" {
         didSet { UserDefaults.standard.set(sortOrder, forKey: "bridgeSort") }

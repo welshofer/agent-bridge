@@ -11,7 +11,22 @@ struct SessionWorkbench: View {
     #else
         @Environment(\.horizontalSizeClass) private var horizontalSize
     #endif
-    @State private var showingConnection = false
+    #if os(macOS)
+        @Environment(\.openSettings) private var openSettings
+        @Environment(SettingsSelection.self) private var settings
+    #else
+        @State private var showingConnection = false
+    #endif
+
+    private func openConnection() {
+        #if os(macOS)
+            settings.pane = .connection
+            openSettings()
+        #else
+            showingConnection = true
+        #endif
+    }
+
     @State private var showingMachines = false
     @State private var showingActions = false
     @State private var showingLaunch = false
@@ -112,16 +127,14 @@ struct SessionWorkbench: View {
             Button("Search Sessions", systemImage: "magnifyingglass", action: focusSearch)
                 .keyboardShortcut("k", modifiers: .command)
             Divider()
-            Picker("Order", selection: $store.sortOrder) {
-                Text("Your order").tag("manual"); Text("Most recent").tag("recent"); Text("Machine").tag("machine")
-            }
+            SessionOrderSettings(store: store)
             Picker("Machine", selection: $store.selectedMachine) {
                 Text("All machines").tag(String?.none)
                 ForEach(store.canonicalHosts) { host in Text(host.name).tag(Optional(host.id)) }
             }
             Divider()
             Button("Machines", systemImage: "desktopcomputer") { showingMachines = true }
-            Button("Connection Settings", systemImage: "network") { showingConnection = true }
+            Button("Connection Settings", systemImage: "network") { openConnection() }
             Button("Reconnect", systemImage: "arrow.clockwise", action: store.connect).disabled(store.isSample || store.isFixture)
         } label: { Image(systemName: attention.isOn || store.selectedMachine != nil ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }
             .accessibilityLabel("Session filters and connections")
@@ -326,65 +339,67 @@ struct SessionWorkbench: View {
         #endif
         .tint(Color.accentColor)
         .sheet(item: $renameDraft) { RenameSessionView(draft: $0) }
-        .sheet(isPresented: $showingConnection) { ConnectionView(store: store) }
-        .sheet(isPresented: $showingMachines) { MachinesView(store: store) }
-        .sheet(isPresented: $showingLaunch) { LaunchView(store: store) }
-        .task {
-            store.onOpenSession = {
-                #if os(macOS)
-                    openWindow(id: "workbench")
-                    NSApp.activate(ignoringOtherApps: true)
-                #endif
-            }
-            store.notifications.setForeground(true)
-            store.startOnce()
-        }
-        .onChange(of: store.selectedSessionID) {
-            store.notifications.focus(machineID: selected?.host?.hello?["machine"]?["id"]?.string, sessionID: selected?.session.id)
-            if let selected {
-                store.markRead(selected)
-            }
-        }
-        .onChange(of: selected?.session.updatedAt) {
-            if let selected {
-                store.markRead(selected)
-            }
-        }
         #if os(iOS)
-        .task(id: phase == .active && store.hasStarted ? feed : nil) {
-            guard phase == .active, store.hasStarted else { return }
-            await glances.refresh(feed)
-        }
-        .onOpenURL { url in
-            guard let destination = SessionDestination(url: url) else { return }
-            pendingDestination = destination
-        }
-        .onChange(of: availableDestination) { _, destination in
-            guard let destination else { return }
-            pendingDestination = nil
-            search = ""
-            store.selectedMachine = nil
-            store.selectedSessionID = nil
-            attention.set(destination == .waiting, waiting: waiting)
-        }
-        .alert("Session updates", isPresented: Binding(get: { glances.problem != nil }, set: { if !$0 { glances.problem = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(glances.problem ?? "")
-        }
+            .sheet(isPresented: $showingConnection) { ConnectionView(store: store) }
         #endif
-        .onChange(of: waiting) { _, ids in attention.remember(ids) }
-        .onChange(of: store.activeOrigin) { previous, _ in
-            if previous != nil { attention = NeedsYouFilter() }
-        }
-        .onChange(of: store.account?.accountId) { previous, _ in
-            #if os(macOS)
-                if !localChats.contains(where: { $0.id == store.selectedSessionID }) { store.selectedSessionID = nil }
-            #else
+            .sheet(isPresented: $showingMachines) { MachinesView(store: store) }
+            .sheet(isPresented: $showingLaunch) { LaunchView(store: store) }
+            .task {
+                store.onOpenSession = {
+                    #if os(macOS)
+                        openWindow(id: "workbench")
+                        NSApp.activate(ignoringOtherApps: true)
+                    #endif
+                }
+                store.notifications.setForeground(true)
+                store.startOnce()
+            }
+            .onChange(of: store.selectedSessionID) {
+                store.notifications.focus(machineID: selected?.host?.hello?["machine"]?["id"]?.string, sessionID: selected?.session.id)
+                if let selected {
+                    store.markRead(selected)
+                }
+            }
+            .onChange(of: selected?.session.updatedAt) {
+                if let selected {
+                    store.markRead(selected)
+                }
+            }
+        #if os(iOS)
+            .task(id: phase == .active && store.hasStarted ? feed : nil) {
+                guard phase == .active, store.hasStarted else { return }
+                await glances.refresh(feed)
+            }
+            .onOpenURL { url in
+                guard let destination = SessionDestination(url: url) else { return }
+                pendingDestination = destination
+            }
+            .onChange(of: availableDestination) { _, destination in
+                guard let destination else { return }
+                pendingDestination = nil
+                search = ""
+                store.selectedMachine = nil
                 store.selectedSessionID = nil
-            #endif
-            if previous != nil { attention = NeedsYouFilter() }
-        }
+                attention.set(destination == .waiting, waiting: waiting)
+            }
+            .alert("Session updates", isPresented: Binding(get: { glances.problem != nil }, set: { if !$0 { glances.problem = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(glances.problem ?? "")
+            }
+        #endif
+            .onChange(of: waiting) { _, ids in attention.remember(ids) }
+            .onChange(of: store.activeOrigin) { previous, _ in
+                if previous != nil { attention = NeedsYouFilter() }
+            }
+            .onChange(of: store.account?.accountId) { previous, _ in
+                #if os(macOS)
+                    if !localChats.contains(where: { $0.id == store.selectedSessionID }) { store.selectedSessionID = nil }
+                #else
+                    store.selectedSessionID = nil
+                #endif
+                if previous != nil { attention = NeedsYouFilter() }
+            }
     }
 
     private func row(_ entry: SessionEntry) -> some View {
@@ -532,7 +547,7 @@ struct SessionWorkbench: View {
                     if canLaunch {
                         Button("Launch or Resume") { showingLaunch = true }.buttonStyle(.glassProminent)
                     } else {
-                        Button("Connection Settings") { showingConnection = true }.buttonStyle(.glassProminent)
+                        Button("Connection Settings") { openConnection() }.buttonStyle(.glassProminent)
                     }
                     if !store.isSample, !store.isFixture, !store.isLive {
                         Button("Explore Sample Sessions", action: store.showSamples).buttonStyle(.glass)
@@ -580,7 +595,7 @@ struct SessionWorkbench: View {
     #endif
 
     private var statusButton: some View {
-        Button { showingConnection = true } label: {
+        Button { openConnection() } label: {
             HStack(spacing: 8) {
                 // AppKit probes the sidebar at near-zero width on launch. An
                 // unrestricted label then makes every character a line and
@@ -595,7 +610,8 @@ struct SessionWorkbench: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .accessibilityHint("Open connection settings")
+        .help("Settings… (⌘,)")
+        .accessibilityHint("Open Settings")
         .accessibilityIdentifier("connection.open")
     }
 

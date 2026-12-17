@@ -78,17 +78,17 @@ struct ConnectionView: View {
                     #if os(macOS)
                         TextField("Local host profile", text: $profile).autocorrectionDisabled()
                     #endif
-                    Button("Apply and Reconnect", action: connect)
+                    Button("Apply and Reconnect", action: connect).accessibilityIdentifier("settings.apply")
                 } header: {
-                    Text("Settings")
+                    Text("Relay & Device")
                 } footer: {
                     Text("Sign in with the same GitHub account as your hosts to connect your machines.")
                 }
                 .disabled(store.isSigningIn || store.isFixture)
-                Section {
-                    NavigationLink { SettingsNotificationsView(notifications: store.notifications) } label: { Label("Notifications", systemImage: "bell") }
-                }
                 #if os(iOS)
+                    Section {
+                        NavigationLink { SettingsNotificationsView(notifications: store.notifications) } label: { Label("Notifications", systemImage: "bell") }
+                    }
                     Section {
                         let feed = SessionFeed(store)
                         Button(glances.following ? "End Live Activity" : "Start Live Activity", systemImage: "waveform.circle") {
@@ -102,55 +102,18 @@ struct ConnectionView: View {
                     } footer: {
                         Text("Only session counts and the update time are shared. Counts refresh while the app is open and expire after five minutes. Start a Live Activity when sessions are connected.")
                     }
+                    AppearanceSettings()
+                    ReadingSettings()
+                    AboutSettings(store: store)
                 #endif
-                AppearanceSettings()
-                ReadingSettings()
-                #if os(macOS)
-                    MacLoginItemView().disabled(store.isFixture)
-                #endif
-                Section("About Agent Bridge") {
-                    if let privacy = URL(string: "https://slipgates.com/privacy") {
-                        Link("Slipgates Privacy Notice", destination: privacy)
-                    }
-                    if let version = bundleValue("CFBundleShortVersionString") {
-                        LabeledContent("Version", value: version)
-                    }
-                    if let build = bundleValue("CFBundleVersion") {
-                        LabeledContent("Build", value: build)
-                    }
-                    #if DEBUG
-                        Text("Development build").font(.caption).foregroundStyle(.secondary)
-                    #else
-                        if bundleValue("CFBundleShortVersionString") == nil, bundleValue("CFBundleVersion") == nil {
-                            Text("Version information is unavailable.").foregroundStyle(.secondary)
-                        }
-                    #endif
-                }
-                Section("Preview") {
-                    Button(store.isSample ? "Close Sample Sessions" : "Explore Sample Sessions") {
-                        store.cancelSignIn()
-                        if store.isSample {
-                            store.closeSamples()
-                        } else {
-                            store.showSamples()
-                        }
-                        dismiss()
-                    }
-                }.disabled(store.isFixture)
             }
             .formStyle(.grouped)
-            .navigationTitle("Connection")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            #if os(iOS)
+                .navigationTitle("Connection")
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            #endif
         }
         .preferredColorScheme(AppAppearance.saved(appearance).scheme)
-        #if os(macOS)
-            .frame(minWidth: 480, idealWidth: 540, minHeight: 560, idealHeight: 700)
-        #endif
-    }
-
-    private func bundleValue(_ key: String) -> String? {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty else { return nil }
-        return value
     }
 
     private func applySettings() {
@@ -171,5 +134,46 @@ struct ConnectionView: View {
         #else
             UIPasteboard.general.string = text
         #endif
+    }
+}
+
+struct AboutSettings: View {
+    let store: BridgeStore
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Section("About Slipgates") {
+            if let privacy = URL(string: "https://slipgates.com/privacy") {
+                Link("Slipgates Privacy Notice", destination: privacy)
+            }
+            if let version = bundleValue("CFBundleShortVersionString") {
+                LabeledContent("Version", value: version)
+            }
+            if let build = bundleValue("CFBundleVersion") {
+                LabeledContent("Build", value: build)
+            }
+            #if DEBUG
+                Text("Development build").font(.caption).foregroundStyle(.secondary)
+            #else
+                if bundleValue("CFBundleShortVersionString") == nil, bundleValue("CFBundleVersion") == nil {
+                    Text("Version information is unavailable.").foregroundStyle(.secondary)
+                }
+            #endif
+        }
+        Section("Preview") {
+            Button(store.isSample ? "Close Sample Sessions" : "Explore Sample Sessions") {
+                store.cancelSignIn()
+                if store.isSample {
+                    store.closeSamples()
+                } else {
+                    store.showSamples()
+                }
+                dismiss()
+            }
+        }.disabled(store.isFixture)
+    }
+
+    private func bundleValue(_ key: String) -> String? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty else { return nil }
+        return value
     }
 }

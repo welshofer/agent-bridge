@@ -11,6 +11,8 @@ struct AgentBridgeApp: App {
     #endif
 
     #if os(macOS)
+        @State private var settings = SettingsSelection()
+
         private var workbenchSize: CGSize {
             #if DEBUG
                 if CommandLine.arguments.contains("--ui-fixture"), CommandLine.arguments.contains("--compact-workbench") {
@@ -26,7 +28,7 @@ struct AgentBridgeApp: App {
             // The store has one selection. Opening another workbench must never
             // replace a draft in the first window with another chat's controls.
             Window("Slipgates", id: "workbench") {
-                SessionWorkbench(store: store).frame(minWidth: 720, minHeight: 480)
+                SessionWorkbench(store: store).environment(settings).frame(minWidth: 720, minHeight: 480)
                     .preferredColorScheme(AppAppearance.saved(appearance).scheme)
             }
             .windowToolbarStyle(.unified)
@@ -55,7 +57,7 @@ struct AgentBridgeApp: App {
             }
 
             Settings {
-                DesktopSettings(store: store)
+                DesktopSettings(store: store).environment(settings)
                     .preferredColorScheme(AppAppearance.saved(appearance).scheme)
             }
 

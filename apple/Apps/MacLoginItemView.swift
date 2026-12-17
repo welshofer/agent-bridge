@@ -10,11 +10,11 @@
 
         var body: some View {
             Section("Startup") {
-                Toggle("Open Agent Bridge at login", isOn: Binding(get: {
+                Toggle("Open Slipgates at login", isOn: Binding(get: {
                     status == .enabled || status == .requiresApproval
                 }, set: { setEnabled($0) }))
                 if status == .requiresApproval {
-                    Text("Allow Agent Bridge in Login Items to finish enabling it.").font(.caption)
+                    Text("Allow Slipgates in Login Items to finish enabling it.").font(.caption)
                     Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
                 } else if status == .notFound {
                     Text("Login item registration is unavailable for this app build.").font(.caption)

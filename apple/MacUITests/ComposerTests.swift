@@ -2,6 +2,31 @@ import XCTest
 
 @MainActor
 final class ComposerTests: XCTestCase {
+    func testGearAndCommandCommaShareOneNonmodalSettingsWindow() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-fixture", "--preview-chat"]
+        app.launch()
+        let gear = app.buttons["connection.open"].firstMatch
+        XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        app.typeKey(",", modifierFlags: .command)
+        let apply = app.buttons["settings.apply"].firstMatch
+        XCTAssertTrue(app.windows.count >= 1)
+        let appearance = app.toolbars.buttons["Appearance"].firstMatch
+        XCTAssertTrue(appearance.waitForExistence(timeout: 8))
+        appearance.click()
+        XCTAssertTrue(app.buttons["appearance.dark"].waitForExistence(timeout: 5))
+        let windows = app.windows.count
+        gear.click()
+        XCTAssertTrue(apply.waitForExistence(timeout: 8))
+        XCTAssertFalse(apply.isEnabled)
+        XCTAssertEqual(app.windows.count, windows)
+        XCTAssertEqual(app.sheets.count, 0)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(gear.exists)
+    }
+
     func testEmptyWorkbenchKeepsComposerVisibleBeforeAndAfterMultilineTyping() {
         continueAfterFailure = false
         let app = XCUIApplication()

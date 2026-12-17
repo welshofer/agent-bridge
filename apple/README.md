@@ -25,7 +25,10 @@ Select **AgentBridgeMac** or **AgentBridgeMobile**. Choose a signing team for
 physical devices. `project.yml` is authoritative; generated projects are ignored.
 
 The Mac app observes an already-running host's `default` profile. Change the
-profile in **Connection Settings**. Sign in with the same GitHub account as your
+profile in **Settings → Connection**. The Mac gear, menu bar and **⌘,** open
+the same Settings window. General contains session order, startup, privacy and
+sample sessions. Appearance includes reading preferences. Notifications has
+its own pane. Sign in with the same GitHub account as your
 hosts to connect remote machines on any Apple platform. The default relay is the
 one used by the Windows app. Custom relays require HTTPS; authentication and blob
 HTTP requests refuse redirects. Tokens and device keys are scoped to the relay
