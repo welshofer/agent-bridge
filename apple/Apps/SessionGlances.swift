@@ -46,6 +46,13 @@
         private var scope: SessionFeed.Scope?
         private var ending: Task<Void, Never>?
         private var warnedAboutStorage = false
+        private var publication = WidgetPublication()
+
+        func lastWidgetUpdate(for feed: SessionFeed) -> Date? {
+            guard scope == feed.scope else { return nil }
+            return publication.last?.updatedAt
+        }
+
         var problem: String?
 
         func toggle(_ feed: SessionFeed) async {
@@ -76,14 +83,18 @@
             // Never carry an opt-in across a sign-out, account or relay change.
             if scope != feed.scope {
                 scope = feed.scope
-                write(nil)
+                _ = write(nil)
                 await end()
+            } else if publication.needsClear {
+                // A locked container can fail during sign-out. Even a signed-out
+                // refresh with no new counts must retry the old file removal.
+                _ = write(nil)
             }
             guard !Task.isCancelled, scope == feed.scope else { return }
             if let activity = Summary.activities.first, !following { observe(activity) }
-            // Reload only when counts change or the previous reading is close to expiring.
             while let snapshot = feed.snapshot, scope == feed.scope, !Task.isCancelled {
-                write(snapshot)
+                let next = write(snapshot) ?? snapshot.updatedAt.addingTimeInterval(WidgetPublication.interval)
+                // An activity can start independently of the most recent widget write.
                 if snapshot.total == 0 {
                     await end()
                 } else {
@@ -91,7 +102,8 @@
                         await activity.update(content(snapshot))
                     }
                 }
-                do { try await Task.sleep(for: .seconds(240)) } catch { return }
+                let delay = min(WidgetPublication.interval, max(0, next.timeIntervalSinceNow))
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
         }
 
@@ -105,14 +117,17 @@
             }
         }
 
-        private func write(_ snapshot: BridgeSnapshot?) {
+        private func write(_ snapshot: BridgeSnapshot?) -> Date? {
             do {
-                try BridgeSnapshot.save(snapshot)
-                WidgetCenter.shared.reloadTimelines(ofKind: "BridgeSessions")
+                return try publication.publish(snapshot) { value in
+                    try BridgeSnapshot.save(value)
+                    WidgetCenter.shared.reloadTimelines(ofKind: "BridgeSessions")
+                }
             } catch {
-                guard snapshot != nil, !warnedAboutStorage else { return }
+                guard snapshot != nil, !warnedAboutStorage else { return nil }
                 warnedAboutStorage = true
                 problem = "Widgets can’t access the shared container. Check the App Group for both targets."
+                return nil
             }
         }
 

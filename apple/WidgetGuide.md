@@ -6,6 +6,13 @@ On small and large widgets the ring shows the mix of sessions. Orange marks wait
 
 Small and Lock Screen widgets open questions first when any are waiting. Readings expire after five minutes. Open Slipgates to refresh. Widgets never display names, prompt text or machine details.
 
+Open **Settings → Widgets & Live Activities** to see the current counts and
+when Slipgates last saved them. WidgetKit controls when the Home Screen
+refreshes. Returning to the app reuses an unchanged reading for up to four
+minutes from the original save. Changing accounts or relays clears the prior
+reading. A failed save or removal is retried on the next applicable refresh,
+including removal when the app is signed out.
+
 ## Live Activity
 
 The Lock Screen leads with waiting questions, then working sessions, then

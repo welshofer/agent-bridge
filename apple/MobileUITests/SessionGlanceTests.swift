@@ -111,6 +111,27 @@
             XCTAssertTrue(notice.wait(for: \.isHittable, toEqual: true, timeout: 4))
         }
 
+        func testWidgetSettingsShowTheLastSuccessfulWriteBeforeStartingAnActivity() {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["--ui-fixture"]
+            app.launch()
+            XCTAssertTrue(app.buttons["Start Live Activity"].waitForExistence(timeout: 15))
+            let gear = app.descendants(matching: .any)["connection.open"].firstMatch
+            if !gear.exists || !gear.isHittable { app.navigationBars.buttons["Sessions"].tap() }
+            XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            gear.tap()
+            app.descendants(matching: .any)["settings.widgets"].firstMatch.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["widgets.lastSaved"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.navigationBars["Widgets & Live Activities"].exists)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Widget-Settings"
+            shot.lifetime = .keepAlways
+            add(shot)
+            app.buttons["Done"].tap()
+            XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        }
+
         func testFollowingDemoSessionsStartsAndEndsALiveActivity() {
             continueAfterFailure = false
             let app = XCUIApplication()

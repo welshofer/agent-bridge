@@ -108,9 +108,36 @@ struct ConnectionView: View {
             case .notifications:
                 SettingsNotificationsView(notifications: store.notifications)
             case .widgets:
+                let feed = SessionFeed(store)
                 Form {
                     Section {
-                        let feed = SessionFeed(store)
+                        if let counts = feed.counts {
+                            LabeledContent {
+                                Text(counts.waiting, format: .number).monospacedDigit()
+                            } label: {
+                                Label("Waiting", systemImage: "questionmark.bubble.fill")
+                            }
+                            LabeledContent {
+                                Text(counts.working, format: .number).monospacedDigit()
+                            } label: {
+                                Label("Working", systemImage: "waveform")
+                            }
+                            LabeledContent("All sessions", value: counts.total, format: .number)
+                        } else {
+                            Text("Connect to see current session counts.").foregroundStyle(.secondary)
+                        }
+                        if let update = glances.lastWidgetUpdate(for: feed) {
+                            LabeledContent("Last saved") {
+                                Text(update, style: .relative).monospacedDigit()
+                            }
+                            .accessibilityIdentifier("widgets.lastSaved")
+                        }
+                    } header: {
+                        Text(feed.scope == .demo ? "Demo sessions" : "Widget data")
+                    } footer: {
+                        Text("Only counts and the update time are shared. Home Screen updates can take longer to appear. Readings expire after five minutes.")
+                    }
+                    Section {
                         Button(glances.following ? "End Live Activity" : "Start Live Activity", systemImage: "waveform.circle") {
                             dismiss()
                             Task { await glances.toggle(feed) }
@@ -118,9 +145,9 @@ struct ConnectionView: View {
                         .disabled(!glances.following && (feed.counts?.total ?? 0) == 0)
                         Text("Add Slipgates from the widget gallery on your Home Screen or Lock Screen. Tap the widget to open waiting questions or see all sessions.")
                     } header: {
-                        Text("Widgets & Live Activities")
+                        Text("Live Activity")
                     } footer: {
-                        Text("Only session counts and the update time are shared. Counts refresh while the app is open and expire after five minutes. Start a Live Activity when sessions are connected.")
+                        Text("Counts refresh while Slipgates is open. Start a Live Activity when sessions are connected.")
                     }
                 }.navigationTitle("Widgets & Live Activities")
             }
