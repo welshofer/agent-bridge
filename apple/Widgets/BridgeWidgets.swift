@@ -30,10 +30,16 @@ private struct SnapshotEntry: TimelineEntry {
 
     var needsYou: Bool { (current?.waiting ?? 0) > 0 }
     var url: URL? { snapshot?.waitingURL(at: max(date, .now)) ?? BridgeSnapshot.allSessionsURL }
-    var tint: Color { needsYou ? .orange : .teal }
+    var tint: Color {
+        guard let current else { return .secondary }
+        if current.waiting > 0 { return .orange }
+        return current.working > 0 ? .teal : .indigo
+    }
+
     var symbol: String {
         if current == nil { return snapshot == nil ? "terminal" : "clock" }
         if needsYou { return "questionmark.bubble.fill" }
+        if current?.total == 0 { return "rectangle.stack" }
         return (current?.working ?? 0) > 0 ? "waveform" : "moon.fill"
     }
 
@@ -270,7 +276,7 @@ private struct CompactCount: View {
         if let count = entry.snapshot?.activitySummary(at: max(entry.date, .now)) {
             Text(count.compact).monospacedDigit()
                 .contentTransition(.numericText())
-                .accessibilityLabel(count.label)
+                .accessibilityLabel(entry.snapshot?.demo == true ? "Demo, " + count.label : count.label)
                 .privacySensitive()
         } else {
             Text("–").accessibilityLabel(entry.headline)
@@ -283,38 +289,68 @@ private struct ActivityDetail: View {
     var island = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let date = max(entry.date, Date.now)
+        VStack(alignment: .leading, spacing: 12) {
             if !island {
                 HStack {
-                    Label(entry.snapshot?.demo == true ? "Demo sessions" : "Slipgates", systemImage: entry.symbol)
-                        .font(.headline).lineLimit(1)
+                    Label(entry.snapshot?.demo == true ? "Demo sessions" : "Slipgates", systemImage: "terminal.fill")
+                        .font(.subheadline.weight(.semibold))
                     Spacer()
                     if let current = entry.current {
-                        Text(current.updatedAt, style: .time).font(.caption).foregroundStyle(.secondary)
+                        Text(current.updatedAt, style: .time)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-            if let value = entry.current {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { counts(value) }.fixedSize(horizontal: true, vertical: false)
-                    VStack(alignment: .leading, spacing: 4) { counts(value) }
+            if let summary = entry.snapshot?.activitySummary(at: date),
+               let mix = entry.snapshot?.mix(at: date)
+            {
+                if island {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            title(summary)
+                            Spacer(minLength: 0)
+                            detail(summary)
+                        }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 4) {
+                            title(summary)
+                            detail(summary)
+                        }
+                    }
+                } else {
+                    HStack(spacing: 16) {
+                        SessionRing(mix: mix, symbol: entry.symbol)
+                        VStack(alignment: .leading, spacing: 2) {
+                            title(summary)
+                            detail(summary)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(mix.description)
                 }
             } else {
-                Label("Open to refresh", systemImage: "clock").font(.subheadline)
+                Label(entry.headline, systemImage: entry.symbol)
+                    .font(.headline)
             }
         }
+        .lineLimit(1).minimumScaleFactor(0.72)
         .frame(maxWidth: .infinity, alignment: .leading)
         .monospacedDigit().privacySensitive()
     }
 
-    @ViewBuilder private func counts(_ value: BridgeSnapshot) -> some View {
-        Label("\(value.waiting) waiting", systemImage: "questionmark.bubble.fill")
-            .font(.subheadline.bold())
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(entry.tint.opacity(0.18), in: .capsule)
-        Label("\(value.working) working", systemImage: "waveform")
-            .font(.subheadline)
-        Text("\(value.total) total").font(.caption).foregroundStyle(.secondary)
+    private func title(_ summary: BridgeSnapshot.ActivitySummary) -> some View {
+        Text(summary.label)
+            .font(.system(island ? .headline : .title2, design: .rounded, weight: .bold))
+            .contentTransition(.numericText(value: Double(summary.count)))
+            .padding(.horizontal, island ? 10 : 0)
+            .padding(.vertical, island ? 5 : 0)
+            .background(entry.tint.opacity(island ? 0.22 : 0), in: .capsule)
+    }
+
+    private func detail(_ summary: BridgeSnapshot.ActivitySummary) -> some View {
+        Text(summary.detail)
+            .font(island ? .caption : .subheadline)
+            .foregroundStyle(.primary.opacity(0.78))
     }
 }
 
@@ -326,7 +362,7 @@ private struct SessionsActivity: Widget {
         } dynamicIsland: { context in
             let entry = SnapshotEntry(context)
             let icon = Image(systemName: entry.symbol).foregroundStyle(entry.tint)
-                .accessibilityLabel(entry.headline).privacySensitive()
+                .accessibilityLabel(entry.snapshot?.demo == true ? "Demo, " + entry.headline : entry.headline).privacySensitive()
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label(entry.snapshot?.demo == true ? "Demo" : "Slipgates", systemImage: entry.symbol)

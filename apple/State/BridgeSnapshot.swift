@@ -59,16 +59,34 @@ extension BridgeSnapshot {
 
 extension BridgeSnapshot {
     struct ActivitySummary: Equatable {
+        enum Phase { case waiting, working, idle, empty }
+
+        let phase: Phase
         let count: Int
-        let label: String
+        let detail: String
+
+        var label: String {
+            switch phase {
+            case .waiting: "\(count.formatted()) waiting"
+            case .working: "\(count.formatted()) working"
+            case .idle: count == 1 ? "1 idle session" : "\(count.formatted()) idle sessions"
+            case .empty: "No sessions"
+            }
+        }
+
         var compact: String { count > 99 ? "99+" : String(count) }
     }
 
     func activitySummary(at date: Date) -> ActivitySummary? {
         guard current(at: date) != nil else { return nil }
-        if waiting > 0 { return ActivitySummary(count: waiting, label: "\(waiting) waiting") }
-        if working > 0 { return ActivitySummary(count: working, label: "\(working) working") }
-        return ActivitySummary(count: total, label: total == 1 ? "1 idle session" : "\(total) idle sessions")
+        if waiting > 0 {
+            return ActivitySummary(phase: .waiting, count: waiting, detail: "\(working.formatted()) working · \(total.formatted()) total")
+        }
+        if working > 0 {
+            return ActivitySummary(phase: .working, count: working, detail: "0 waiting · \(total.formatted()) total")
+        }
+        if total == 0 { return ActivitySummary(phase: .empty, count: 0, detail: "") }
+        return ActivitySummary(phase: .idle, count: total, detail: "0 waiting · 0 working")
     }
 }
 

@@ -61,3 +61,29 @@ import Testing
     #expect(mix(Int.max, 1, Int.max) == nil)
     #expect(mix(Int.max, Int.max, 0)?.waitingEnd == 1)
 }
+
+@Test func activityDetailsExplainTheLeadingCountWithoutRepeatingIt() throws {
+    let date = Date.now
+    func reading(_ waiting: Int, _ working: Int) throws -> BridgeSnapshot.ActivitySummary {
+        try #require(BridgeSnapshot(total: 7, waiting: waiting, working: working, updatedAt: date).activitySummary(at: date))
+    }
+    let question = try reading(1, 4)
+    #expect(question.phase == .waiting)
+    #expect(question.detail == "4 working · 7 total")
+    let working = try reading(0, 3)
+    #expect(working.phase == .working)
+    #expect(working.detail == "0 waiting · 7 total")
+    let idle = try reading(0, 0)
+    #expect(idle.phase == .idle)
+    #expect(idle.label == "7 idle sessions")
+    #expect(idle.detail == "0 waiting · 0 working")
+}
+
+@Test func anEmptyActivityDiffersFromAStaleOrInvalidReading() {
+    let now = Date.now
+    let empty = BridgeSnapshot(total: 0, waiting: 0, working: 0, updatedAt: now)
+    #expect(empty.activitySummary(at: now)?.phase == .empty)
+    #expect(empty.activitySummary(at: now)?.label == "No sessions")
+    #expect(empty.activitySummary(at: empty.staleDate) == nil)
+    #expect(BridgeSnapshot(total: 1, waiting: 2, working: 0, updatedAt: now).activitySummary(at: now) == nil)
+}
