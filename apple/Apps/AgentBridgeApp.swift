@@ -41,6 +41,7 @@ struct AgentBridgeApp: App {
                 SessionWorkbench(store: store).environment(glances)
                     .preferredColorScheme(AppAppearance.saved(appearance).scheme)
             }
+            .commands { MobileSettingsCommands() }
             .onChange(of: scenePhase) { _, phase in
                 store.notifications.setForeground(phase == .active)
                 store.mobilePhaseChanged(phase)
@@ -108,6 +109,30 @@ struct AgentBridgeApp: App {
             Divider()
             SettingsLink { Label("Settings…", systemImage: "gearshape") }
             Button("Quit Slipgates") { NSApp.terminate(nil) }
+        }
+    }
+#endif
+
+#if os(iOS)
+    private struct ShowPreferencesKey: FocusedValueKey {
+        typealias Value = @MainActor () -> Void
+    }
+
+    extension FocusedValues {
+        var showPreferences: (@MainActor () -> Void)? {
+            get { self[ShowPreferencesKey.self] }
+            set { self[ShowPreferencesKey.self] = newValue }
+        }
+    }
+
+    private struct MobileSettingsCommands: Commands {
+        @FocusedValue(\.showPreferences) private var show
+        var body: some Commands {
+            CommandGroup(after: .appSettings) {
+                Button("Settings…") { show?() }
+                    .keyboardShortcut(",", modifiers: .command)
+                    .disabled(show == nil)
+            }
         }
     }
 #endif

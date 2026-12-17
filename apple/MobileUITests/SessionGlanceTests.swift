@@ -15,7 +15,9 @@
             func openAppearance() {
                 XCTAssertTrue(settings.waitForExistence(timeout: 8))
                 settings.tap()
-                XCTAssertTrue(app.navigationBars["Connection"].waitForExistence(timeout: 8))
+                XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+                app.descendants(matching: .any)["settings.appearance"].firstMatch.tap()
+                XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 8))
                 let dark = app.buttons["appearance.dark"]
                 for _ in 0 ..< 4 {
                     if dark.exists, dark.isHittable { break }
@@ -58,7 +60,16 @@
             }
             XCTAssertTrue(settings.waitForExistence(timeout: 8))
             settings.tap()
-            XCTAssertTrue(app.navigationBars["Connection"].waitForExistence(timeout: 8))
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 8))
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Settings"
+            shot.lifetime = .keepAlways
+            add(shot)
+            for id in ["connection", "notifications", "widgets", "general"] {
+                XCTAssertTrue(app.descendants(matching: .any)["settings." + id].firstMatch.exists)
+            }
+            app.descendants(matching: .any)["settings.general"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["General"].waitForExistence(timeout: 8))
             let notice = app.descendants(matching: .any)["Slipgates Privacy Notice"].firstMatch
             for _ in 0 ..< 4 {
                 if notice.exists, notice.isHittable { break }

@@ -28,7 +28,12 @@ The Mac app observes an already-running host's `default` profile. Change the
 profile in **Settings → Connection**. The Mac gear, menu bar and **⌘,** open
 the same Settings window. General contains session order, startup, privacy and
 sample sessions. Appearance includes reading preferences. Notifications has
-its own pane. Sign in with the same GitHub account as your
+its own pane.
+
+On iPhone or iPad, use the gear or **⌘,** on a hardware keyboard. Choose
+**Connection** for sign-in, **General** for session order, samples and privacy,
+or **Widgets & Live Activities** for the Lock Screen. **Done** closes the sheet
+from any page. Sign in with the same GitHub account as your
 hosts to connect remote machines on any Apple platform. The default relay is the
 one used by the Windows app. Custom relays require HTTPS; authentication and blob
 HTTP requests refuse redirects. Tokens and device keys are scoped to the relay

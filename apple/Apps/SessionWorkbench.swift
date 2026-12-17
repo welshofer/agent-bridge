@@ -16,13 +16,16 @@ struct SessionWorkbench: View {
         @Environment(SettingsSelection.self) private var settings
     #else
         @State private var showingConnection = false
+        @State private var startAtConnection = false
     #endif
 
-    private func openConnection() {
+    private func openConnection(direct: Bool = true) {
         #if os(macOS)
             settings.pane = .connection
             openSettings()
         #else
+            guard !showingConnection, !showingActions, !showingLaunch, !showingMachines, renameDraft == nil else { return }
+            startAtConnection = direct
             showingConnection = true
         #endif
     }
@@ -340,7 +343,8 @@ struct SessionWorkbench: View {
         .tint(Color.accentColor)
         .sheet(item: $renameDraft) { RenameSessionView(draft: $0) }
         #if os(iOS)
-            .sheet(isPresented: $showingConnection) { ConnectionView(store: store) }
+            .focusedSceneValue(\.showPreferences) { openConnection(direct: false) }
+            .sheet(isPresented: $showingConnection) { ConnectionView(store: store, openConnection: startAtConnection) }
         #endif
             .sheet(isPresented: $showingMachines) { MachinesView(store: store) }
             .sheet(isPresented: $showingLaunch) { LaunchView(store: store) }
@@ -595,7 +599,7 @@ struct SessionWorkbench: View {
     #endif
 
     private var statusButton: some View {
-        Button { openConnection() } label: {
+        Button { openConnection(direct: false) } label: {
             HStack(spacing: 8) {
                 // AppKit probes the sidebar at near-zero width on launch. An
                 // unrestricted label then makes every character a line and
