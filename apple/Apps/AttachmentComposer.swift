@@ -124,9 +124,9 @@ struct AttachmentMenu: View {
     let expanded: Bool
     let available: Bool
     let disabled: Bool
+    let offersDrop: Bool
     let acceptDrop: ([NSItemProvider]) -> Bool
     let select: (Source) -> Void
-    @State private var targeted = false
 
     var body: some View {
         if available {
@@ -145,11 +145,8 @@ struct AttachmentMenu: View {
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add attachment")
-                .help("Add attachment or drop one photo here")
-                .overlay {
-                    if targeted { Circle().strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false) }
-                }
-                .onDrop(of: [.image], isTargeted: $targeted, perform: acceptDrop)
+                .help("Add an attachment or drop a photo on the reply controls")
+                .accessibilityHint("Choose a file or photo to upload")
                 .disabled(disabled)
             }
         }
@@ -193,7 +190,7 @@ struct InlineAttachments<Content: View>: View {
                                     progress: busy ? message : nil, fraction: fraction, error: error, remove: remove,
                                     canCancel: phase.canCancel, cancel: cancelUpload)
         let actions = AttachmentMenu(expanded: expanded, available: host.can("sessions.attach"),
-                                     disabled: disabled || busy || attachments.count >= 10, acceptDrop: offerPhoto)
+                                     disabled: disabled || busy || attachments.count >= 10, offersDrop: acceptsPhoto && pendingPhoto == nil, acceptDrop: offerPhoto)
         { source in
             pickerConnection = host.connectionID
             switch source {
@@ -254,7 +251,9 @@ struct InlineAttachments<Content: View>: View {
     }
 
     private var acceptsPhoto: Bool {
-        !expanded && !disabled && !busy && !importing && !pickingPhoto && host.isLive && host.can("sessions.attach")
+        PhotoDrop.canTargetReply(inline: !expanded, enabled: !disabled && !busy && !importing && !pickingPhoto,
+                                 connected: host.isLive && host.can("sessions.attach"),
+                                 selection: store.selectedSessionID, count: attachments.count)
     }
 
     private func offerPhoto(_ providers: [NSItemProvider]) -> Bool {

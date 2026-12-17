@@ -1,5 +1,6 @@
 import AgentBridgeAppleCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The input and its controls share a single surface. Its parent reserves space
 /// below the transcript, so even a multiline draft can't obscure the last reply.
@@ -11,6 +12,7 @@ struct ConversationComposer<Extras: View, Leading: View, Trailing: View>: View {
     let focusRequest: UUID
     let submit: () -> Void
     var pasteImage: (() -> Void)?
+    var dropPhoto: (([NSItemProvider]) -> Bool)?
     var showsSend = true
     var sending = false
     @State private var dictation = ComposerDictation()
@@ -73,6 +75,7 @@ struct ConversationComposer<Extras: View, Leading: View, Trailing: View>: View {
             }
             .font(.callout)
             .buttonStyle(.plain)
+            .modifier(ReplyPhotoTarget(accept: dictation.active ? nil : dropPhoto))
         }
         .padding(.top, 14)
         .padding(.horizontal, 11)
@@ -199,6 +202,46 @@ struct ConversationComposer<Extras: View, Leading: View, Trailing: View>: View {
     }
 }
 
+private struct ReplyPhotoTarget: ViewModifier {
+    let accept: (([NSItemProvider]) -> Bool)?
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        // Keep the text editor outside the target so native text drops still work.
+        content
+            .contentShape(.rect)
+            .overlay {
+                if targeted, accept != nil {
+                    PhotoDropCue()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .onDrop(of: accept == nil ? [] : [UTType.image], isTargeted: $targeted) { providers in
+                accept?(providers) ?? false
+            }
+            .onChange(of: accept != nil) { if accept == nil { targeted = false } }
+    }
+}
+
+private struct PhotoDropCue: View {
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Label("Drop one photo to review", systemImage: "photo.badge.plus")
+            Label("Drop photo", systemImage: "photo.badge.plus")
+            Image(systemName: "photo.badge.plus")
+        }
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(.primary)
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(ComposerButtonSurface())
+        .background(.background, in: .capsule)
+        .overlay { Capsule().strokeBorder(.tint, style: StrokeStyle(lineWidth: 2, dash: [6, 4])) }
+    }
+}
+
 private struct ComposerButtonSurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -297,7 +340,7 @@ struct SessionComposer: View {
                           onBusy: { uploading = $0 })
         { chips, plus in
             ConversationComposer(text: draft, placeholder: inputHint, enabled: blocked == nil,
-                                 canSend: canSend, focusRequest: focusRequest, submit: send, pasteImage: pasteHandler(plus),
+                                 canSend: canSend, focusRequest: focusRequest, submit: send, pasteImage: pasteHandler(plus), dropPhoto: plus.offersDrop ? plus.acceptDrop : nil,
                                  showsSend: session.question == nil, sending: attempt?.isSending == true)
             {
                 if host.needsReattachment.contains(session.id) {

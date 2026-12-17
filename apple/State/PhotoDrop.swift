@@ -10,6 +10,10 @@ final class PhotoDrop {
     private let selection: String
     let machine: String
 
+    static func canTargetReply(inline: Bool, enabled: Bool, connected: Bool, selection: String?, count: Int) -> Bool {
+        inline && enabled && connected && selection != nil && count < 10
+    }
+
     init?(_ providers: [NSItemProvider], connection: UUID, selection: String?, machine: String,
           enabled: Bool, count: Int)
     {

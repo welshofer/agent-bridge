@@ -97,6 +97,10 @@ the connected host offers them, such as a capable remote Windows host.
   Cancel Upload stops an import or upload in a reply or launch sheet. The
   composer remains locked while the current request settles and cleans up.
   The compact attachment menu supports files, photos and Mac image paste.
+  Drop one photo anywhere on the bottom row of reply controls. A dashed
+  outline marks the target. Check the machine name before choosing **Upload
+  Photo**. Cancel leaves the draft untouched and reads no image data.
+  The editor above the controls still accepts normal text drops.
   Its image previews use at most 200 pixels on their longest edge and stay
   in memory while the attachment is displayed. Other files use their names.
 - Host-provided launch/resume choices, signed full-disclosure folder-trust answers,

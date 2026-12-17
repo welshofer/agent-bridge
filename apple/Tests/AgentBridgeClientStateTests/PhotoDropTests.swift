@@ -55,3 +55,15 @@ import UniformTypeIdentifiers
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
     #expect(!PhotoDrop.isImageFile(link))
 }
+
+@MainActor @Test func theReplyStripOnlyOffersADropInAnAvailableConversation() {
+    func canDrop(inline: Bool = true, ready: Bool = true, connected: Bool = true, selected: String? = "a", count: Int = 9) -> Bool {
+        PhotoDrop.canTargetReply(inline: inline, enabled: ready, connected: connected, selection: selected, count: count)
+    }
+    #expect(canDrop())
+    #expect(!canDrop(inline: false))
+    #expect(!canDrop(ready: false))
+    #expect(!canDrop(connected: false))
+    #expect(!canDrop(selected: nil))
+    #expect(!canDrop(count: 10))
+}
